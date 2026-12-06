@@ -1,3 +1,5 @@
+import type { ListingDraftBinding } from "../business/listing-draft-binding";
+import { ListingDraftBanner } from "./listing-draft-banner";
 import { useEffect, useSyncExternalStore } from "react";
 import { Alert, BackHandler, Pressable, StyleSheet, Text, View } from "react-native";
 import { AuthButton, AuthField, AuthLayout } from "../../auth/presentation/auth-components";
@@ -9,20 +11,22 @@ import { CatalogSelector } from "./catalog-selector";
 function Choices({ items, value, select, disabled }: { items: ListingLookup[]; value: string; select(id: string): void; disabled: boolean }) {
   return <View style={styles.choices}>{items.map(item => <Pressable key={item.id} accessibilityRole="radio" accessibilityState={{ selected: value === item.id, disabled }} disabled={disabled} onPress={() => select(item.id)} style={[styles.choice, item.id === value && styles.selected]}><Text style={styles.text}>{item.name}</Text></Pressable>)}</View>;
 }
-export function ListingComposeScreen({ model, media, onBack, onCreated }: { model: ListingCreateModel; media: ListingMediaModel; onBack(): void; onCreated(id: string): void }) {
+export function ListingComposeScreen({ model, media, draftBinding, onBack, onCreated }: { model: ListingCreateModel; media: ListingMediaModel; draftBinding: ListingDraftBinding; onBack(): void; onCreated(id: string): void }) {
   const state = useSyncExternalStore(model.subscribe, model.getSnapshot);
+  const draftState=useSyncExternalStore(draftBinding.subscribe, draftBinding.getSnapshot);
   const images = useSyncExternalStore(media.subscribe, media.getSnapshot);
-  const d = state.draft, errors = model.errors(), locked = state.busy || state.uncertain || images.busy;
+  const d = state.draft, errors = model.errors(), locked = draftBinding.blocked() || state.busy || state.uncertain || images.busy;
   useEffect(() => { void model.loadCatalog(); }, [model]);
-  useEffect(() => { if (state.listing) onCreated(state.listing.id); }, [state.listing, onCreated]);
+  useEffect(() => { if (state.listing && draftState.status === "saved") { const id=state.listing.id; void draftBinding.finish().then(done=>{if(done)onCreated(id);}); } }, [state.listing, draftState.status, draftBinding, onCreated]);
   function leave() {
     if (state.busy || images.busy) return;
-    if (model.dirty() || images.entries.length) Alert.alert("Rời màn hình đăng tin?", "Nội dung và lần gửi được giữ trong phiên hiện tại để bạn quay lại. Chưa hỗ trợ khôi phục khi tắt app. Đăng xuất sẽ xóa dữ liệu riêng.", [{ text: "Tiếp tục soạn", style: "cancel" }, { text: "Rời màn hình", onPress: onBack }]);
+    if (model.dirty() || images.entries.length) Alert.alert("Rời màn hình đăng tin?", "Nội dung được tự lưu trên thiết bị khi có thông báo đã lưu. Nếu báo lỗi lưu nháp, hãy thử lại trước khi tắt app. Đăng xuất sẽ xóa bản nháp của tài khoản.", [{ text: "Tiếp tục soạn", style: "cancel" }, { text: "Rời màn hình", onPress: onBack }]);
     else onBack();
   }
   useEffect(() => { const listener = BackHandler.addEventListener("hardwareBackPress", () => { leave(); return true; }); return () => listener.remove(); });
   function changeType(type: ListingType) { if (type === d.type || locked) return; Alert.alert("Đổi loại tin?", "Tiêu đề, mô tả và ảnh được giữ. Chỉ các trường phù hợp với loại tin mới được gửi.", [{ text: "Hủy", style: "cancel" }, { text: "Đổi loại", onPress: () => model.set("type", type) }]); }
   return <AuthLayout title="Đăng tin mới" subtitle="Bán, tìm mua hoặc trao đổi trong Làng Đại học. Tin chỉ được xác nhận sau khi máy chủ lưu thành công.">
+    <ListingDraftBanner binding={draftBinding} onDiscard={()=>{void model.loadCatalog();}} />
     <Text style={styles.heading}>Bạn muốn đăng loại tin nào?</Text>
     <View style={styles.choices}>{([["SELL", "Tin bán"], ["BUY", "Tìm mua"], ["EXCHANGE", "Trao đổi"]] as const).map(([type, label]) => <Pressable accessibilityRole="radio" accessibilityState={{ selected: d.type === type, disabled: locked }} disabled={locked} key={type} onPress={() => changeType(type)} style={[styles.choice, d.type === type && styles.selected]}><Text style={styles.text}>{label}</Text></Pressable>)}</View>
     <AuthField label={d.type === "BUY" ? "Món đồ cần tìm" : "Tên sản phẩm hoặc món đồ"} value={d.title} error={errors.title} editable={!locked} onChangeText={value => model.set("title", value)} placeholder="Nhập tiêu đề từ 10 đến 120 ký tự" />
@@ -37,10 +41,10 @@ export function ListingComposeScreen({ model, media, onBack, onCreated }: { mode
     <AuthField label={d.type === "BUY" ? "Yêu cầu món cần tìm" : "Mô tả sản phẩm và khuyết điểm"} value={d.description} error={errors.description} multiline editable={!locked} onChangeText={value => model.set("description", value)} />
     {d.type === "EXCHANGE" && <AuthField label="Món hoặc điều kiện mong muốn trao đổi" value={d.exchangeWanted} error={errors.exchangeWanted} multiline editable={!locked} onChangeText={value => model.set("exchangeWanted", value)} />}
     <Text style={styles.hint}>{d.type === "BUY" ? "Ảnh tham khảo không bắt buộc. Ngân sách trống không được hiểu là miễn phí." : "Cần ít nhất một ảnh đã tải lên để đăng tin."}</Text>
-    <View pointerEvents={state.busy || state.uncertain ? "none" : "auto"} style={state.busy || state.uncertain ? { opacity: 0.6 } : undefined}><ListingMediaPicker model={media} /></View>
+    <View pointerEvents={locked ? "none" : "auto"} style={locked ? { opacity: 0.6 } : undefined}><ListingMediaPicker model={media} /></View>
     {!!state.message && <Text accessibilityLiveRegion="polite" style={state.uncertain ? styles.error : styles.hint}>{state.message}</Text>}
     {state.uncertain && <Text style={styles.hint}>Đang giữ nguyên nội dung và khóa lần gửi trước. Không tạo lần đăng khác cho đến khi xác định được kết quả.</Text>}
-    <AuthButton label={state.uncertain ? "Đối chiếu và thử lại lần đăng trước" : "Đăng tin"} loading={state.busy} disabled={images.busy || (!state.uncertain && (state.catalogStatus !== "ready" || !state.categories.length || !state.areas.length))} onPress={() => { void model.submit(); }} />
+    <AuthButton label={state.uncertain ? "Đối chiếu và thử lại lần đăng trước" : "Đăng tin"} loading={state.busy} disabled={draftBinding.blocked() || images.busy || (!state.uncertain && (state.catalogStatus !== "ready" || !state.categories.length || !state.areas.length))} onPress={() => { void model.submit(); }} />
     <AuthButton label="Quay lại khám phá" disabled={state.busy || images.busy} onPress={leave} />
   </AuthLayout>;
 }
