@@ -1,3 +1,7 @@
+import { HomeScreen } from "./src/features/listings/presentation/home-screen";
+import { HomeSearchHandoffScreen } from "./src/features/listings/presentation/home-search-handoff-screen";
+import { createHomeModel } from "./src/features/listings/business/home-model";
+import { createHomeRepository } from "./src/features/listings/data/home-repository";
 import { createNativeListingDraftStore } from "./src/features/listings/data/native-listing-draft-store";
 import { createListingDraftBinding, serializeDraftStore } from "./src/features/listings/business/listing-draft-binding";
 import { createListingManageRepository } from "./src/features/listings/data/listing-manage-repository";
@@ -36,12 +40,13 @@ import { AuthRecoveryScreen } from "./src/features/auth/presentation/auth-recove
 import { AuthButton, AuthLayout } from "./src/features/auth/presentation/auth-components";
 import { createSessionNavigation } from "./src/navigation/session-navigation";
 import { unavailableListings } from "./src/features/listings/business/listing-gateway";
-import { BrowseScreen, ListingScreen } from "./src/features/listings/presentation/listing-screens";
+import { ListingScreen } from "./src/features/listings/presentation/listing-screens";
 import type { LoginInput } from "./src/features/auth/business/auth";
 import { createAccountLogoutResources } from "./src/features/auth/business/account-logout-resources";
 import { createProfileRepository } from "./src/features/profile/data/profile-repository";
 import { createProfileModel } from "./src/features/profile/business/profile-model";
 
+const home = createHomeModel(createHomeRepository(API_URL));
 const register = createRegistrationApi(API_URL);
 // Future account-scoped cache/chat/push adapters register here; public data stays outside this registry.
 const accountResources = createAccountLogoutResources();
@@ -142,10 +147,12 @@ export default function App() {
     screen = <RegisterScreen register={register} onRegistered={email => navigation.login(email, true)} onLogin={() => navigation.login()} />;
   } else if (route.name === "login") {
     screen = <LoginScreen key={`${route.email}:${route.created}`} email={route.email} created={route.created} login={login} notice={nav.message || state.message} onRegister={navigation.register} onCancel={() => { void cancelLogin(); }} />;
+  } else if(route.name === "home-search") {
+    screen=<HomeSearchHandoffScreen intent={route.search} onBack={navigation.browse}/>;
   } else if (route.name === "listing") {
     screen = <ListingScreen key={route.listingId} id={route.listingId} gateway={unavailableListings} onContact={() => { void navigation.request({ action: "contactListing", listingId: route.listingId }); }} onBrowse={navigation.browse} contactReady={route.contactReady} message={nav.message} />;
   } else {
-    screen = <BrowseScreen gateway={unavailableListings} onListing={navigation.openListing} onCreate={() => { void navigation.request({ action: "createListing" }); }} onMyListings={()=>{void navigation.request({action:"openMyListings"});}} onProfile={() => { void navigation.request({ action: "openPrivateProfile" }); }} onLogin={() => navigation.login()} signedIn={state.status === "authenticated"} message={nav.message || state.message} />;
+    screen = <HomeScreen model={home} onSearch={navigation.openHomeSearch} onListing={navigation.openListing} onCreate={() => { void navigation.request({ action: "createListing" }); }} onProfile={() => { void navigation.request({ action: "openPrivateProfile" }); }} message={nav.message || state.message} />;
   }
   return <SafeAreaProvider>
     <StatusBar style="dark" />
