@@ -11,8 +11,8 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Allow StudentMart to select a profile photo.",
-          "cameraPermission": false,
+          "photosPermission": "Cho phép StudentMart chọn ảnh đại diện và ảnh tin đăng.",
+          "cameraPermission": "Cho phép StudentMart chụp ảnh món đồ để đăng tin.",
           "microphonePermission": false
         }
       ]

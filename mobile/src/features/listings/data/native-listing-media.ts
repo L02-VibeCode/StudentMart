@@ -6,7 +6,15 @@ import { AuthError } from "../../auth/business/auth";
 import { avatarAssetFromPicker } from "../../profile/business/avatar-asset";
 import { MAX_LISTING_IMAGE_BYTES, type ListingImageAsset } from "../business/listing-media";
 import { createListingMediaRepository } from "./listing-media-repository";
-export async function pickListingImages(remaining: number): Promise<ListingImageAsset[] | null> {
+export async function pickListingImages(remaining: number, source: "library" | "camera" = "library"): Promise<ListingImageAsset[] | null> {
+  if (source === "camera") {
+    const permission = await ImagePicker.requestCameraPermissionsAsync();
+    if (!permission.granted) throw new AuthError(permission.canAskAgain ? "CAMERA_DENIED" : "CAMERA_BLOCKED", permission.canAskAgain ? "Bạn chưa cho phép chụp ảnh. Hãy thử lại hoặc chọn ảnh từ thư viện." : "Quyền camera đã bị tắt. Mở cài đặt thiết bị để cho phép chụp ảnh.");
+    const photo = await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], quality: 1 });
+    if (photo.canceled) return null;
+    return photo.assets.map(asset => ({ ...avatarAssetFromPicker(asset), width: asset.width, height: asset.height }));
+  }
+  // System photo picker supports limited access; no broad media permission needed.
   const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], allowsMultipleSelection: true, selectionLimit: remaining, orderedSelection: true, quality: 1 });
   if (result.canceled) return null;
   return result.assets.map(asset => ({ ...avatarAssetFromPicker(asset), width: asset.width, height: asset.height }));

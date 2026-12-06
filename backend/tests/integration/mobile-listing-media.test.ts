@@ -138,16 +138,16 @@ it("runs the production mobile media model through HTTP with cancel, retry, reor
     const person = await f.source.getRepository(Account).findOneByOrFail({ id: f.ids[0] });
     await auth.login({ email: person.email, password });
     await model.choose(); expect(model.getSnapshot().entries).toHaveLength(0);
-    cancel = false; await model.choose();
+    cancel = false; f.setUploadFailure(true); await model.choose();
     const [first, second] = model.getSnapshot().entries;
-    f.setUploadFailure(true); await model.upload(first.key);
+
     expect(model.getSnapshot().entries[0]).toMatchObject({ status: "error", asset, media: null });
     f.setUploadFailure(false); await model.upload(first.key); await model.upload(second.key);
     const ids = model.confirmedIds(); expect(ids).toHaveLength(2);
     model.move(second.key, -1); expect(model.confirmedIds()).toEqual([...ids].reverse());
     await model.remove(first.key); expect(model.confirmedIds()).toEqual([ids[1]]);
-    await model.choose(); holdResponse = true;
-    const pending = model.upload(model.getSnapshot().entries[1].key);
+    holdResponse = true;
+    const pending = model.choose();
     await arrived;
     await auth.endSession(); expect(model.getSnapshot().entries).toHaveLength(0);
     expect(record).toBeNull();
