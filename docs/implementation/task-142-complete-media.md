@@ -70,3 +70,9 @@ Code và smoke provider sẵn sàng review. **Chưa nghiệm thu đầy đủ #1
 ## Ghi chú tài liệu theo phiên bản
 
 Dependency cài đặt là `expo-image-picker ~58.0.10` trong Expo SDK 58. Tham chiếu chính thức: https://docs.expo.dev/versions/v58.0.0/sdk/imagepicker/ (camera permission, system photo picker và config plugin). Camera dùng `requestCameraPermissionsAsync` trước `launchCameraAsync`; library dùng system picker và không yêu cầu quyền đọc toàn bộ thư viện trong luồng này. `microphonePermission: false` giữ Android `RECORD_AUDIO` ngoài cấu hình plugin cho luồng ảnh; cần kiểm chứng binary phát hành cuối. Đổi permission plugin yêu cầu build lại native; export JS không cập nhật quyền của binary đã cài.
+## Bổ sung: tự tải ảnh sau khi chọn (2026-12-06)
+- Chọn thư viện hoặc chụp ảnh sẽ hiện preview rồi tự tải tuần tự; không cần bấm tải từng ảnh.
+- Một ảnh lỗi không chặn ảnh sau; giữ ảnh và nút Thử tải lại. Chỉ media server xác nhận mới được dùng đăng tin.
+- Dừng hàng đợi khi reset/logout/đổi tài khoản; giữ cơ chế camera và quyền của #142.
+- Evidence trên nhánh PR: 109 mobile tests PASS (gồm regression camera và batch auto-upload), typecheck PASS; focused mobile-listing-media HTTP/PostgreSQL 4/4 PASS với provider adapter. Khác số 114 trên workspace #130 vì nhánh PR không chứa thay đổi #130.
+- Chưa thử thao tác tự upload trên thiết bị thật. Các giới hạn schema/Expo/native trước đó vẫn giữ nguyên.

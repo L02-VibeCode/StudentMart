@@ -10,6 +10,12 @@ export function createListingMediaModel(repository: ListingMediaRepository, auth
   const unsubscribe = auth.subscribe(() => { const next = auth.getSnapshot(); if (next.epoch !== owner.epoch || next.account?.id !== owner.account?.id || next.status !== "authenticated") reset(); owner = next; });
   const current = (n: number) => generation === n && auth.getSnapshot().status === "authenticated";
   const requireOwner = () => { if (auth.getSnapshot().status !== "authenticated") throw new AuthError("UNAUTHENTICATED", "Đăng nhập để chuẩn bị ảnh."); };
+  const uploadEntry = async (entry: ListingImageEntry, n: number) => {
+    if (!current(n)) return;
+    update({ entries: state.entries.map(e => e.key === entry.key ? { ...e, status: "uploading", error: "" } : e) });
+      try { const media = await repository.upload(entry.asset); if (current(n)) update({ entries: state.entries.map(e => e.key === entry.key ? { ...e, media, status: "confirmed", error: "" } : e) }); }
+      catch (error) { if (current(n)) update({ entries: state.entries.map(e => e.key === entry.key ? { ...e, status: "error", error: error instanceof AuthError ? error.message : "Chưa tải được ảnh. Ảnh đã chọn vẫn được giữ để thử lại." } : e) }); }
+  };
   return { getSnapshot: () => state, subscribe(l: () => void) { listeners.add(l); return () => { listeners.delete(l); }; }, reset,
     async choose(source: "library" | "camera" = "library") {
       if (state.busy) return; requireOwner(); const remaining = MAX_LISTING_IMAGES - state.entries.length;
@@ -19,6 +25,10 @@ export function createListingMediaModel(repository: ListingMediaRepository, auth
         if (assets.length > remaining) { update({ message: "Tối đa 8 ảnh. Hãy chọn lại ít ảnh hơn." }); return; }
         const entries = assets.map(asset => { const error = imageError(asset); return { key: String(++sequence), asset, status: error ? "error" as const : "local" as const, media: null, error: error ?? "" }; });
         update({ entries: [...state.entries, ...entries] });
+        for (const entry of entries) {
+          if (!current(n)) break;
+          if (entry.status === "local") await uploadEntry(entry, n);
+        }
       } catch (error) { if (current(n)) update({ message: error instanceof AuthError ? error.message : "Chưa mở được trình chọn ảnh hoặc camera. Bạn có thể thử lại hoặc chọn ảnh từ thư viện.", settingsAvailable: error instanceof AuthError && error.code === "CAMERA_BLOCKED" }); }
       finally { if (current(n)) update({ busy: false }); }
     },
@@ -27,8 +37,7 @@ export function createListingMediaModel(repository: ListingMediaRepository, auth
       if (entry.media && Date.parse(entry.media.expiresAt) > now()) return;
       const invalid = imageError(entry.asset); if (invalid) { update({ message: invalid }); return; }
       const n = generation; update({ busy: true, message: "", entries: state.entries.map(e => e.key === key ? { ...e, status: "uploading", error: "" } : e) });
-      try { const media = await repository.upload(entry.asset); if (current(n)) update({ entries: state.entries.map(e => e.key === key ? { ...e, media, status: "confirmed", error: "" } : e) }); }
-      catch (error) { if (current(n)) update({ entries: state.entries.map(e => e.key === key ? { ...e, status: "error", error: error instanceof AuthError ? error.message : "Chưa tải được ảnh. Ảnh đã chọn vẫn được giữ để thử lại." } : e) }); }
+      try { await uploadEntry(entry, n); }
       finally { if (current(n)) update({ busy: false }); }
     },
     async remove(key: string) {
