@@ -1,3 +1,4 @@
+import { BottomNavigation } from "./bottom-navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -7,11 +8,12 @@ import { HomeIcon, type HomeIconName } from "./home-icon";
 const types:[HomeListingType,string][]=[["SELL","Tin bán"],["BUY","Tìm mua"],["EXCHANGE","Trao đổi"]];
 const categoryIcon=(code:string):HomeIconName=>code.includes("BOOK")||code.includes("TEXTBOOK")?"book":code.includes("PHONE")||code.includes("TECH")||code.includes("COMPUTER")?"phone":code.includes("FURNITURE")?"furniture":code.includes("CLOTHING")?"shirt":code.includes("OTHER")?"grid":"home";
 function unavailable(kind:"notifications"|"messages"){Alert.alert(kind==="notifications"?"Thông báo chưa sẵn sàng":"Tin nhắn chưa sẵn sàng","Bạn vẫn có thể xem danh mục, đăng tin và quản lý tài khoản. Chức năng này sẽ được bổ sung trong phiên bản sau.");}
-export function HomeScreen({model,onSearch,onListing,onCreate,onProfile,message=""}:{model:HomeModel;onSearch(intent:HomeSearchIntent):void;onListing(id:string):void;onCreate():void;onProfile():void;message?:string}){
+export function HomeScreen({model,onSearch,onListing,onCreate,onProfile,message="",showCategories=false}:{model:HomeModel;onSearch(intent:HomeSearchIntent):void;onListing(id:string):void;onCreate():void;onProfile():void;message?:string;showCategories?:boolean}){
  const state=useSyncExternalStore(model.subscribe,model.getSnapshot);const [allCategories,setAllCategories]=useState(false);const list=useRef<FlatList<Card>>(null);const {width,fontScale}=useWindowDimensions();
  const columns=width<340||fontScale>=1.6?1:2;
  useEffect(()=>{if(model.getSnapshot().catalogStatus==="idle")void model.loadCategories();if(model.getSnapshot().feedStatus==="idle")void model.load();},[model]);
  const search=(category?:HomeCategory)=>onSearch({query:state.query.trim(),type:state.type,...(category?{categoryId:category.id,categoryName:category.name}:{})});
+ useEffect(()=>{if(showCategories)setAllCategories(true);},[showCategories]);
  const categories=allCategories?state.categories:featuredCategories(state.categories);
  const header=<View style={styles.header}>
   <View style={styles.brandRow}><Text accessibilityRole="header" style={styles.brand}>StudentMart</Text><Pressable accessibilityRole="button" accessibilityLabel="Thông báo" onPress={()=>unavailable("notifications")} style={styles.bell}><HomeIcon name="bell" color="#282828" size={22}/></Pressable></View>
@@ -32,17 +34,9 @@ export function HomeScreen({model,onSearch,onListing,onCreate,onProfile,message=
  <Pressable accessibilityRole="button" onPress={()=>{void model.refresh();}} style={styles.retry}><Text style={styles.link}>Thử tải lại</Text></Pressable></View>}
  renderItem={({item})=><View style={{flex:1,maxWidth:columns===2?"50%":"100%",marginBottom:12}}><PublicListingCard item={item} onOpen={onListing}/></View>}
  ListFooterComponent={state.loadingMore?<ActivityIndicator accessibilityLabel="Đang tải thêm tin" color="#E56A20"/>:state.pageError?<View style={styles.panel}><Text style={styles.body}>Chưa tải được trang tiếp theo. Các tin đã tải vẫn được giữ.</Text><Pressable accessibilityRole="button" onPress={()=>{void model.loadMore();}} style={styles.retry}><Text style={styles.link}>Thử tải thêm</Text></Pressable></View>:undefined}/>
- <View style={styles.navigation} accessibilityRole="tablist">
- <Nav label="Trang chủ" icon="home" active={!allCategories} onPress={()=>{setAllCategories(false);list.current?.scrollToOffset({offset:0,animated:true});}}/>
- <Nav label="Danh mục" icon="grid" active={allCategories} onPress={()=>{setAllCategories(true);list.current?.scrollToOffset({offset:0,animated:true});}}/>
- <Nav label="Đăng tin" icon="plus" featured onPress={onCreate}/>
- <Nav label="Tin nhắn" icon="chat" onPress={()=>unavailable("messages")}/>
- <Nav label="Cá nhân" icon="person" onPress={onProfile}/>
- </View>
+ <BottomNavigation active={allCategories?"categories":"home"} onHome={()=>{setAllCategories(false);list.current?.scrollToOffset({offset:0,animated:true});}} onCategories={()=>{setAllCategories(true);list.current?.scrollToOffset({offset:0,animated:true});}} onCreate={onCreate} onProfile={onProfile}/>
+
  </KeyboardAvoidingView></SafeAreaView>;
-}
-function Nav({label,icon,active=false,featured=false,onPress}:{label:string;icon:HomeIconName;active?:boolean;featured?:boolean;onPress():void}){
- return <Pressable accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{selected:active}} style={styles.navItem} onPress={onPress}><View style={featured?styles.plus:undefined}><HomeIcon name={icon} color={featured?"#FFFFFF":active?"#ED6C20":"#747474"} size={22}/></View><Text style={[styles.navLabel,(active||featured)&&styles.navActive]}>{label}</Text></Pressable>;
 }
 const styles=StyleSheet.create({safe:{flex:1,backgroundColor:"#F6F6F6"},flex:{flex:1},content:{paddingHorizontal:16,paddingBottom:20,width:"100%",maxWidth:640,alignSelf:"center"},header:{gap:14,paddingBottom:12},brandRow:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",minHeight:56},brand:{color:"#EA650D",fontSize:20,fontWeight:"700"},bell:{width:44,height:44,borderRadius:24,backgroundColor:"#FFFFFF",borderWidth:1,borderColor:"#EAEAEA",alignItems:"center",justifyContent:"center"},search:{flexDirection:"row",alignItems:"center",backgroundColor:"#FFFFFF",borderWidth:1,borderColor:"#E3E3E3",borderRadius:8,minHeight:46},searchIcon:{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"},searchInput:{flex:1,fontSize:14,color:"#252525",paddingVertical:12,paddingRight:12},types:{flexDirection:"row",gap:8,flexWrap:"wrap"},type:{minHeight:44,paddingHorizontal:16,paddingVertical:12,borderRadius:24,justifyContent:"center"},typeActive:{backgroundColor:"#FFF0DE"},typeText:{fontSize:14,color:"#343434"},typeActiveText:{color:"#B64800",fontWeight:"600"},sectionRow:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:10},heading:{fontSize:18,color:"#282828",fontWeight:"700"},smallButton:{minHeight:44,justifyContent:"center",paddingHorizontal:8},link:{fontSize:14,color:"#B64800",fontWeight:"600"},categoryGrid:{flexDirection:"row",flexWrap:"wrap",gap:8},category:{width:"31.5%",flexGrow:1,maxWidth:"32%",minHeight:86,paddingHorizontal:6,paddingVertical:14,backgroundColor:"#FFFFFF",borderWidth:1,borderColor:"#E7E7E7",borderRadius:12,alignItems:"center",justifyContent:"center",gap:10},categoryText:{fontSize:12,lineHeight:18,textAlign:"center",color:"#343434"},row:{gap:12},panel:{backgroundColor:"#FFFFFF",borderRadius:12,borderWidth:1,borderColor:"#E7E7E7",padding:18,gap:10,marginBottom:12},panelTitle:{fontSize:16,lineHeight:23,fontWeight:"600",color:"#343434"},body:{fontSize:14,lineHeight:22,color:"#626262"},retry:{minHeight:44,justifyContent:"center",alignSelf:"flex-start",paddingHorizontal:4},error:{color:"#A12C24",fontSize:14,lineHeight:21},navigation:{backgroundColor:"#FFFFFF",borderTopWidth:1,borderTopColor:"#E4E4E4",flexDirection:"row",paddingTop:4},navItem:{flex:1,minHeight:64,alignItems:"center",justifyContent:"center",gap:5,paddingVertical:7,paddingHorizontal:1},navLabel:{fontSize:10,lineHeight:15,color:"#646464",textAlign:"center"},navActive:{color:"#B64800",fontWeight:"600"},plus:{backgroundColor:"#F47721",borderRadius:8,padding:3}});
 

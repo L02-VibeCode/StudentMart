@@ -1,9 +1,10 @@
 import { StyleSheet, View } from "react-native";
-export type HomeIconName="home"|"grid"|"plus"|"chat"|"person"|"bell"|"search"|"book"|"phone"|"furniture"|"shirt";
+export type HomeIconName="filter"|"home"|"grid"|"plus"|"chat"|"person"|"bell"|"search"|"book"|"phone"|"furniture"|"shirt";
 export function HomeIcon({name,color="#EE6A19",size=22}:{name:HomeIconName;color?:string;size?:number}){
  const stroke={borderColor:color};const box={width:size,height:size};
  return <View accessible={false} importantForAccessibility="no-hide-descendants" style={[styles.box,box]}>
- {name==="plus"?<><View style={[styles.horizontal,{backgroundColor:color}]}/><View style={[styles.vertical,{backgroundColor:color}]}/></>
+ {name==="filter"?<>{[0,1,2].map(i=><View key={i} style={{position:"absolute",width:"85%",height:1.5,backgroundColor:color,top:3+i*7}}/>)}{[0,1,2].map(i=><View key={i} style={{position:"absolute",height:5,width:3,backgroundColor:color,top:1+i*7,left:i===1?5:14}}/>)}</>
+ :name==="plus"?<><View style={[styles.horizontal,{backgroundColor:color}]}/><View style={[styles.vertical,{backgroundColor:color}]}/></>
  :name==="grid"?<View style={styles.grid}>{[0,1,2,3].map(i=><View key={i} style={[styles.square,stroke]}/>)}</View>
  :name==="search"?<><View style={[styles.search,stroke]}/><View style={[styles.handle,{backgroundColor:color}]}/></>
  :name==="person"?<><View style={[styles.head,stroke]}/><View style={[styles.shoulders,stroke]}/></>

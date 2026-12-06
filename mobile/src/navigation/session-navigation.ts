@@ -4,7 +4,7 @@ import type { AuthCoordinator } from "../features/auth/business/auth-coordinator
 import type { ListingGateway } from "../features/listings/business/listing-gateway";
 
 export type ReturnIntent = { action: "contactListing"; listingId: string } | { action: "createListing" } | { action: "openPrivateProfile" } | { action: "openMyListings" };
-export type Route = { name: "home-search"; search:HomeSearchIntent } | { name: "browse" } | { name: "listing"; listingId: string; contactReady?: boolean }
+export type Route = {name:"search-filter"} | { name: "home-search"; search:HomeSearchIntent } | { name: "browse"; categories?:boolean } | { name: "listing"; listingId: string; contactReady?: boolean }
   | { name: "my-listings" } | { name: "listing-edit"; listingId:string } | { name: "own-listing"; listingId: string } | { name: "listing-media" } | { name: "compose" } | { name: "profile" } | { name: "profile-edit" } | { name: "profile-verification" } | { name: "recovery" }
   | { name: "login"; email: string; created: boolean } | { name: "register" };
 const publicOrigin = (route: Route): Route => route.name === "listing" ? { name: "listing", listingId: route.listingId } : route.name === "home-search" ? route : { name: "browse" };
@@ -22,6 +22,8 @@ export function parseIntent(value: unknown): ReturnIntent | null {
 export function createSessionNavigation(auth: AuthCoordinator, listings: ListingGateway) {
   let state: { route: Route; intent: ReturnIntent | null; resuming: boolean; message: string } = { route: { name: "browse" }, intent: null, resuming: false, message: "" };
   let origin: Route = { name: "browse" };
+  let listingOrigin: Route = {name:"browse"};
+  let searchOrigin: Route = {name:"browse"};
   let generation = 0;
   let contactLease: { epoch: number; accountId: string } | null = null;
   let observedAuthEpoch = auth.getSnapshot().epoch;
@@ -96,7 +98,7 @@ export function createSessionNavigation(auth: AuthCoordinator, listings: Listing
         ? { name: "login", email: "", created: false } : { name: "recovery" } });
       await resume();
     },
-    openListing(id: string) { if (!parseIntent({ action: "contactListing", listingId: id })) return; generation++; update({ route: { name: "listing", listingId: id }, intent: null, resuming: false, message: "" }); },
+    openListing(id: string) { if (!parseIntent({ action: "contactListing", listingId: id })) return; listingOrigin=publicOrigin(state.route); generation++; update({ route: { name: "listing", listingId: id }, intent: null, resuming: false, message: "" }); },
     openHomeSearch(search:HomeSearchIntent) {
       if(!search || typeof search.query!=="string" || !["SELL","BUY","EXCHANGE"].includes(search.type) || search.query.length>120
         || (search.categoryId!==undefined && (typeof search.categoryId!=="string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(search.categoryId)))
@@ -104,6 +106,10 @@ export function createSessionNavigation(auth: AuthCoordinator, listings: Listing
       const intent:HomeSearchIntent={query:search.query.trim(),type:search.type,...(search.categoryId?{categoryId:search.categoryId,categoryName:search.categoryName}: {})};
       generation++; update({route:{name:"home-search",search:intent},intent:null,resuming:false,message:""});
     },
+    openFilters() { if(state.route.name!=="home-search")return;searchOrigin=state.route;generation++;update({route:{name:"search-filter"},message:""}); },
+    closeFilters() { generation++;update({route:searchOrigin,message:""}); },
+    backFromListing() { generation++;update({route:listingOrigin,intent:null,resuming:false,message:""}); },
+    categories() {generation++;update({route:{name:"browse",categories:true},intent:null,resuming:false,message:""});},
     browse() { generation++; update({ route: { name: "browse" }, intent: null, resuming: false, message: "" }); },
     resetForLogout() { generation++; origin = { name: "browse" }; contactLease = null; update({ route: { name: "browse" }, intent: null, resuming: false, message: "" }); },
     login(email = "", created = false) { if (!state.intent) origin = publicOrigin(state.route); update({ route: { name: "login", email, created }, message: "" }); },

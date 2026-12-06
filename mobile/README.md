@@ -144,8 +144,22 @@ Trang chủ có header StudentMart/Thông báo, tìm kiếm, ba loại tin (mặ
 
 Public feed #48 chưa triển khai: Home hiện thông báo chưa sẵn sàng, không có tin/ảnh/giá demo. HomeRepository chỉ gọi endpoint catalog đã có; feed dùng port nội bộ và từ chối rõ ràng cho tới khi contract/API #48 được triển khai. Shared PublicListingCard đã phân biệt SELL giá, BUY ngân sách null và EXCHANGE; pagination/dedupe/refresh/race có test adapter, chưa là bằng chứng live feed.
 
-Search từ ô nhập hoặc danh mục giữ query/type/categoryId trong public semantic route. Màn chuyển tiếp báo tìm kiếm chưa sẵn sàng cho tới #150; không giả đã lọc ra kết quả. Back giữ query Home. Chuông/Tin nhắn có thông báo chưa sẵn sàng, không badge giả. Đăng tin/Cá nhân vẫn đi qua auth/return intent hiện có; Tin của tôi vẫn mở từ Cá nhân, không thay composer/camera/autoupload/draft persistence.
+Search từ ô nhập hoặc danh mục giữ query/type/categoryId trong public semantic route. Search Results và bộ lọc đã có trong #150/#151; API tìm kiếm #48 vẫn chưa có nên hiển thị trạng thái chưa sẵn sàng, không giả đã lọc ra kết quả. Back giữ query Home. Chuông/Tin nhắn có thông báo chưa sẵn sàng, không badge giả. Đăng tin/Cá nhân vẫn đi qua auth/return intent hiện có; Tin của tôi vẫn mở từ Cá nhân, không thay composer/camera/autoupload/draft persistence.
 
 Kiểm tra local trên source #149: mobile typecheck PASS, 137 mobile unit PASS; export Android/iOS PASS. Expo Doctor 19/20 và dependency check FAIL do ba lệch phiên bản nền: expo58.0.25/~58.1.1, expo-crypto58.0.8/~58.0.9, expo-file-system58.0.13/~58.0.16. Không nâng/thêm dependency trong ticket. Thiết bị/emulator, VoiceOver/TalkBack, keyboard/safe-area/font scaling và so sánh screenshot native chưa chạy.
 
 Ghi chú thư viện: Expo58.0.25, React Native0.88.1. Tham khảo tài liệu [FlatList](https://reactnative.dev/docs/flatlist) và [Accessibility](https://reactnative.dev/docs/accessibility) bản0.88; dùng numColumns cho grid, refreshing có state điều khiển, scrollToOffset cho tab danh mục/trang chủ và accessibilityLabel/State. Context7 không có tool trong phiên; dùng tài liệu chính thức và xác minh types/bundle. Export không chứng minh tương tác native.
+
+## Search, Filter và Detail (#150, #151, #54)
+
+Từ Home, nhập từ khóa hoặc chọn danh mục để mở Search Results. Có submit/clear query, chip loại tin, tóm tắt filter và card hai cột dùng chung Home. Mở Bộ lọc để chỉnh tạm; Back không Apply giữ filter cũ, Đặt lại chỉ reset form, Áp dụng mới cập nhật Search và reset trang. Query/filter/vị trí cuộn được giữ khi mở Detail rồi quay lại. Android Back có nhánh riêng cho Filter và Detail.
+
+Danh mục/khu vực lấy từ hai endpoint catalog hiện có; giữ nguyên 16 danh mục và 10 khu vực. Min/max rỗng là không giới hạn, chỉ nhận số nguyên VND không âm trong giới hạn an toàn, min không vượt max. Trao đổi bỏ khoảng giá; khi có khoảng giá, policy dự kiến chỉ áp giá bán hoặc ngân sách đã khai báo, không coi budget null là 0.
+
+Detail có gallery thứ tự/swipe/chỉ báo, trạng thái và amount đúng loại tin, mô tả, thông tin người đăng và CTA dưới safe area. Chủ tin mở Quản lý tin qua route auth hiện có. Liên hệ phải đọc lại trạng thái và qua auth/policy server; không tự gửi tin hoặc công bố contactReady giả. Đổi ID/rời màn hình/đổi tài khoản loại phản hồi muộn. Hồ sơ công khai chưa sẵn sàng được báo rõ, không dùng hồ sơ riêng thay thế.
+
+Public API tìm kiếm #48/chi tiết #49, hồ sơ #107 và chat/policy #61–#63/#146 chưa triển khai: production repositories chưa gọi endpoint đoán và không có tin mẫu. Các màn hình vẫn có UI/model/route và trạng thái unavailable; test port/fixture không chứng minh HTTP thật.
+
+Kiểm tra source cuối: typecheck PASS, 308 contract/unit PASS (119 contract + 31 BE + 158 mobile). Export Android/iOS PASS (703/705 modules, agent ghi trước khi gián đoạn; không có source thay đổi sau export). Doctor 19/20 và dependency check FAIL do lệch patch nền expo58.0.25/~58.1.1, crypto58.0.8/~58.0.9, file-system58.0.13/~58.0.16; không thêm/nâng dependency. Chưa có test thiết bị/emulator, gallery/keyboard/gesture/accessibility và HTTP public API thật.
+
+Tài liệu đối chiếu React Native 0.88: https://reactnative.dev/docs/flatlist và https://reactnative.dev/docs/scrollview (grid, paging gallery, bounded scrolling); types/export kiểm tra usage, không thay bằng chứng native. Chi tiết AC/evidence trong docs/implementation/task-150-151-54.md.
