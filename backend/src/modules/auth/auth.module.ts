@@ -28,7 +28,7 @@ export class AuthModule {
     return {
       module: AuthModule, controllers: [ListingController, ListingMediaController, AuthController, ProfileController, AvatarController],
       providers: [
-{provide:ListingService,inject:[DataSource,ListingMediaService],useFactory:(source:DataSource,media:ListingMediaService)=>new ListingService(source,media)},
+{provide:ListingService,inject:[DataSource,ListingMediaService],useFactory:(source:DataSource,media:ListingMediaService)=>new ListingService(source,media,config.AUTH_RATE_LIMIT_SECRET)},
 {provide:LISTING_MEDIA_STORAGE,useFactory:()=>new CloudinaryListingMediaStorage(config)},
 {provide:ListingMediaService,inject:[DataSource,LISTING_MEDIA_STORAGE],useFactory:(source:DataSource,storage:ListingMediaStorage)=>new ListingMediaService(source,storage)},
         { provide: AVATAR_STORAGE, useFactory: () => new CloudinaryAvatarStorage(config) },

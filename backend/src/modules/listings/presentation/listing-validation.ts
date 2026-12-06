@@ -11,3 +11,14 @@ export const createListingSchema = z.discriminatedUnion("type", [
 ]);
 export type CreateListingInput = z.output<typeof createListingSchema>;
 export const listingUuid = z.string().uuid().transform(v => v.toLowerCase());
+const expectedVersion = z.number().int().min(1);
+export const updateListingSchema = z.discriminatedUnion("type", [
+    createListingSchema.options[0].extend({ expectedVersion }),
+    createListingSchema.options[1].extend({ expectedVersion }),
+    createListingSchema.options[2].extend({ expectedVersion }),
+]);
+export type UpdateListingInput = CreateListingInput & {
+    expectedVersion: number;
+};
+export const transitionListingSchema = z.strictObject({ action: z.enum(["COMPLETE", "CLOSE", "REMOVE"]), expectedVersion: z.number().int().min(1) });
+export const ownListingQuerySchema = z.strictObject({ status: z.enum(["OPEN", "COMPLETED", "CLOSED", "REMOVED"]).optional(), limit: z.coerce.number().int().min(1).max(50).default(20), cursor: z.string().min(1).max(1024).optional() });

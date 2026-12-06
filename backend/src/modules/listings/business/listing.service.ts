@@ -1,40 +1,84 @@
-import { createHash } from "node:crypto";
+import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { DataSource, EntityManager } from "typeorm";
 import { Listing, ListingImage, ListingCategory, ListingMutation } from "./listing.entity";
+import { ListingMedia } from "./listing-media.entity";
 import { ListingMediaService } from "./listing-media.service";
 import { Account } from "../../accounts/business/account.entity";
 import { Area } from "../../accounts/business/catalog.entity";
 import { AuthError } from "../../auth/business/auth-errors";
-import type { CreateListingInput } from "../presentation/listing-validation";
-function canonical(v: unknown): string { if (v === null || typeof v !== "object")
-    return JSON.stringify(v); if (Array.isArray(v))
-    return "[" + v.map(canonical).join(",") + "]"; return "{" + Object.keys(v).sort().map(k => JSON.stringify(k) + ":" + canonical((v as Record<string, unknown>)[k])).join(",") + "}"; }
+import type { CreateListingInput, UpdateListingInput } from "../presentation/listing-validation";
+function canonical(v: unknown): string {
+    if (v === null || typeof v !== "object")
+        return JSON.stringify(v);
+    if (Array.isArray(v))
+        return "[" + v.map(canonical).join(",") + "]";
+    return "{" + Object.keys(v).sort().map(k => JSON.stringify(k) + ":" + canonical((v as Record<string, unknown>)[k])).join(",") + "}";
+}
 export class ListingService {
-    constructor(private readonly source: DataSource, private readonly media: ListingMediaService) { }
+    constructor(private readonly source: DataSource, private readonly media: ListingMediaService, private readonly cursorSecret: string = randomBytes(32).toString("hex")) { }
     async categories() { return this.source.getRepository(ListingCategory).find({ select: { id: true, code: true, name: true }, order: { name: "ASC", id: "ASC" } }); }
     private async actor(m: EntityManager, id: string) { const a = await m.getRepository(Account).createQueryBuilder("a").addSelect("a.loginDisabledAt").where("a.id=:id", { id }).setLock("pessimistic_write").getOne(); if (!a)
         throw new AuthError(401, "UNAUTHENTICATED"); if (a.loginDisabledAt)
         throw new AuthError(403, "FORBIDDEN"); }
-    async read(ownerId: string, id: string, m: EntityManager = this.source.manager) { const row = await m.getRepository(Listing).findOne({ where: { id, ownerId }, relations: { owner: true, category: true, area: true } }); if (!row)
-        throw new AuthError(404, "NOT_FOUND"); const images = await m.getRepository(ListingImage).find({ where: { listingId: id }, relations: { media: true }, order: { position: "ASC" } }); const common = { id: row.id, type: row.type, title: row.title, description: row.description, category: { id: row.category.id, name: row.category.name }, area: { id: row.area.id, name: row.area.name }, images: images.map(i => ({ id: i.media.id, url: i.media.url!, width: i.media.width, height: i.media.height })), owner: { id: row.owner.id, displayName: row.owner.displayName, avatarUrl: row.owner.avatarUrl }, lifecycle: { status: row.status, completion: null, removalActor: null }, version: row.version, createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString() }; return { ...common, ...(row.type === "SELL" ? { price: row.price, condition: row.condition } : row.type === "BUY" ? { budget: row.budget } : { condition: row.condition, exchangeWanted: row.exchangeWanted }) }; }
+    async read(ownerId: string, id: string, m: EntityManager = this.source.manager) {
+        const row = await m.getRepository(Listing).findOne({ where: { id, ownerId }, relations: { owner: true, category: true, area: true } });
+        if (!row)
+            throw new AuthError(404, "NOT_FOUND");
+        const images = await m.getRepository(ListingImage).find({ where: { listingId: id }, relations: { media: true }, order: { position: "ASC" } });
+        const common = { id: row.id, type: row.type, title: row.title, description: row.description, category: { id: row.category.id, name: row.category.name }, area: { id: row.area.id, name: row.area.name }, images: images.map(i => ({ id: i.media.id, url: i.media.url!, width: i.media.width, height: i.media.height })), owner: { id: row.owner.id, displayName: row.owner.displayName, avatarUrl: row.owner.avatarUrl }, lifecycle: { status: row.status, completion: row.completion ?? null, removalActor: row.removalActor ?? null }, version: row.version, createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString() };
+        return { ...common, ...(row.type === "SELL" ? { price: row.price, condition: row.condition } : row.type === "BUY" ? { budget: row.budget } : { condition: row.condition, exchangeWanted: row.exchangeWanted }) };
+    }
+    private signature(data: string) { return createHmac("sha256", this.cursorSecret).update(data).digest("base64url"); }
+    async list(ownerId: string, query: {
+        status?: string;
+        limit: number;
+        cursor?: string;
+    }) {
+        const qb = this.source.getRepository(Listing).createQueryBuilder("l").where('l."ownerId"=:ownerId', { ownerId });
+        if (query.status)
+            qb.andWhere('l.status=:status', { status: query.status });
+        if (query.cursor) {
+            try {
+                const [data, sig, ...extra] = query.cursor.split(".");
+                const expected = this.signature(data);
+                if (extra.length || !sig || sig.length !== expected.length || !timingSafeEqual(Buffer.from(sig), Buffer.from(expected)))
+                    throw new Error();
+                const c = JSON.parse(Buffer.from(data, "base64url").toString());
+                if (c.ownerId !== ownerId || c.status !== (query.status ?? null) || typeof c.createdAt !== "string" || !/^\d{4}-/.test(c.createdAt) || !Number.isFinite(Date.parse(c.createdAt)) || typeof c.id !== "string" || !/^[0-9a-f-]{36}$/.test(c.id))
+                    throw new Error();
+                qb.andWhere('(l."createdAt",l.id) < (:createdAt,:id)', { createdAt: c.createdAt, id: c.id });
+            }
+            catch {
+                throw new AuthError(400, "INVALID_CURSOR");
+            }
+        }
+        const result = await qb.addSelect(`to_char(l."createdAt" AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`, "cursor_created_at").orderBy('l."createdAt"', "DESC").addOrderBy("l.id", "DESC").take(query.limit + 1).getRawAndEntities();
+        const rows = result.entities;
+        const more = rows.length > query.limit;
+        const page = rows.slice(0, query.limit);
+        const last = page.at(-1);
+        let nextCursor: string | null = null;
+        if (more && last) {
+            const data = Buffer.from(JSON.stringify({ ownerId, status: query.status ?? null, createdAt: result.raw[page.length - 1].cursor_created_at, id: last.id })).toString("base64url");
+            nextCursor = data + "." + this.signature(data);
+        }
+        return { items: await Promise.all(page.map(r => this.read(ownerId, r.id))), nextCursor };
+    }
     async submission(actorId: string, key: string) { const r = await this.source.getRepository(ListingMutation).findOneBy({ actorId, key }); if (!r)
         throw new AuthError(404, "NOT_FOUND"); return { key: r.key, operation: r.operation, state: r.replayUntil.getTime() <= Date.now() ? "EXPIRED" : r.state, listingId: r.listingId, resultVersion: r.resultVersion, errorCode: r.errorCode, replayUntil: r.replayUntil.toISOString() }; }
-    async create(actorId: string, key: string, input: CreateListingInput) {
-        const hash = createHash("sha256").update("POST:/listings:" + canonical(input)).digest("hex");
-        // Session advisory lock spans admission and result transactions. A dead process releases it;
-        // recovery retries a PROCESSING record only after acquiring the same actor/key lock.
+    private async mutate(actorId: string, key: string, operation: string, target: string, input: unknown, action: (m: EntityManager) => Promise<ReturnType<ListingService["read"]> extends Promise<infer R> ? R : never>) {
+        const hash = createHash("sha256").update((operation === "CREATE" ? "POST:/listings" : operation + ":" + target) + ":" + canonical(input)).digest("hex");
         const runner = this.source.createQueryRunner();
         await runner.connect();
         let locked = false;
         try {
-            const locks = await runner.query("SELECT pg_try_advisory_lock(hashtextextended($1,0)) AS locked", [actorId + ":" + key]);
-            locked = locks[0].locked;
+            locked = (await runner.query("SELECT pg_try_advisory_lock(hashtextextended($1,0)) AS locked", [actorId + ":" + key]))[0].locked;
             if (!locked)
                 throw new AuthError(409, "IDEMPOTENCY_IN_PROGRESS", 1);
             const repo = runner.manager.getRepository(ListingMutation);
             let attempt = await repo.createQueryBuilder("m").addSelect("m.snapshot").where("m.actorId=:actorId AND m.key=:key", { actorId, key }).getOne();
             if (attempt) {
-                if (attempt.hash !== hash || attempt.operation !== "CREATE")
+                if (attempt.hash !== hash || attempt.operation !== operation)
                     throw new AuthError(409, "IDEMPOTENCY_CONFLICT");
                 if (attempt.replayUntil.getTime() <= Date.now())
                     throw new AuthError(410, "IDEMPOTENCY_EXPIRED");
@@ -44,19 +88,12 @@ export class ListingService {
                     throw new AuthError(attempt.errorStatus!, attempt.errorCode as any);
             }
             else
-                attempt = await repo.save(repo.create({ actorId, key, hash, operation: "CREATE", state: "PROCESSING", listingId: null, resultVersion: null, errorCode: null, errorStatus: null, snapshot: null, replayUntil: new Date(Date.now() + 86400000) }));
+                attempt = await repo.save(repo.create({ actorId, key, hash, operation, state: "PROCESSING", listingId: null, resultVersion: null, errorCode: null, errorStatus: null, snapshot: null, replayUntil: new Date(Date.now() + 86400000) }));
             await runner.startTransaction();
             try {
-                const m = runner.manager;
-                await this.actor(m, actorId);
-                if (!await m.getRepository(ListingCategory).existsBy({ id: input.categoryId }) || !await m.getRepository(Area).existsBy({ id: input.areaId }))
-                    throw new AuthError(400, "VALIDATION_ERROR");
-                const listing = await m.getRepository(Listing).save(m.getRepository(Listing).create({ ownerId: actorId, type: input.type, title: input.title, description: input.description, categoryId: input.categoryId, areaId: input.areaId, price: input.type === "SELL" ? input.price : null, budget: input.type === "BUY" ? input.budget : null, condition: input.type !== "BUY" ? input.condition : null, exchangeWanted: input.type === "EXCHANGE" ? input.exchangeWanted : null, status: "OPEN", version: 1 }));
-                await this.media.attach(m, actorId, input.mediaIds, listing.id);
-                for (const [position, mediaId] of input.mediaIds.entries())
-                    await m.getRepository(ListingImage).save({ listingId: listing.id, mediaId, position });
-                const dto = await this.read(actorId, listing.id, m);
-                await m.getRepository(ListingMutation).update(attempt.id, { state: "SUCCEEDED", listingId: listing.id, resultVersion: 1, snapshot: dto });
+                await this.actor(runner.manager, actorId);
+                const dto = await action(runner.manager);
+                await runner.manager.getRepository(ListingMutation).update(attempt.id, { state: "SUCCEEDED", listingId: dto.id, resultVersion: dto.version, snapshot: dto });
                 await runner.commitTransaction();
                 return { listing: dto, replayed: false };
             }
@@ -76,5 +113,52 @@ export class ListingService {
                 await runner.release();
             }
         }
+    }
+    private async lookups(m: EntityManager, input: CreateListingInput) { if (!await m.getRepository(ListingCategory).existsBy({ id: input.categoryId }) || !await m.getRepository(Area).existsBy({ id: input.areaId }))
+        throw new AuthError(400, "VALIDATION_ERROR"); }
+    private fields(input: CreateListingInput) { return { title: input.title, description: input.description, categoryId: input.categoryId, areaId: input.areaId, price: input.type === "SELL" ? input.price : null, budget: input.type === "BUY" ? input.budget : null, condition: input.type !== "BUY" ? input.condition : null, exchangeWanted: input.type === "EXCHANGE" ? input.exchangeWanted : null }; }
+    async create(actorId: string, key: string, input: CreateListingInput) { return this.mutate(actorId, key, "CREATE", "POST:/listings", input, async (m) => { await this.lookups(m, input); const row = await m.getRepository(Listing).save(m.getRepository(Listing).create({ ...this.fields(input), ownerId: actorId, type: input.type, status: "OPEN", completion: null, removalActor: null, priorStatus: null, version: 1 })); await this.media.attach(m, actorId, input.mediaIds, row.id); for (const [position, mediaId] of input.mediaIds.entries())
+        await m.getRepository(ListingImage).save({ listingId: row.id, mediaId, position }); return this.read(actorId, row.id, m); }); }
+    private async editable(m: EntityManager, actorId: string, id: string, version: number) { const row = await m.getRepository(Listing).findOne({ where: { id, ownerId: actorId }, lock: { mode: "pessimistic_write" } }); if (!row)
+        throw new AuthError(404, "NOT_FOUND"); if (row.version !== version)
+        throw new AuthError(409, "VERSION_CONFLICT"); return row; }
+    async update(actorId: string, id: string, key: string, input: UpdateListingInput) {
+        const result = await this.mutate(actorId, key, "UPDATE", "PUT:/me/listings/" + id, input, async (m) => {
+            const row = await this.editable(m, actorId, id, input.expectedVersion);
+            if (row.status !== "OPEN")
+                throw new AuthError(409, "INVALID_TRANSITION");
+            if (row.type !== input.type)
+                throw new AuthError(400, "VALIDATION_ERROR");
+            await this.lookups(m, input);
+            const images = await m.getRepository(ListingImage).find({ where: { listingId: id } });
+            const previous = images.map(i => i.mediaId);
+            const added = input.mediaIds.filter(i => !previous.includes(i)), removed = previous.filter(i => !input.mediaIds.includes(i));
+            await this.media.attach(m, actorId, added, id);
+            await m.getRepository(ListingImage).delete({ listingId: id });
+            await this.media.detach(m, actorId, removed, id);
+            for (const [position, mediaId] of input.mediaIds.entries())
+                await m.getRepository(ListingImage).save({ listingId: id, mediaId, position });
+            await m.getRepository(Listing).update(id, { ...this.fields(input), version: row.version + 1 });
+            return this.read(actorId, id, m);
+        });
+        // Cleanup only after the listing transaction has committed. Provider failure cannot undo saved data.
+        try { await this.cleanupDetached(actorId); } catch { /* Durable cleanup intents remain for the operator retry command. */ }
+        return result;
+    }
+    private async cleanupDetached(actorId: string) { const rows = await this.source.getRepository(ListingMedia).find({ where: { ownerId: actorId, state: "DELETING" }, take: 32 }); for (const row of rows)
+        await this.media.cleanupOne(row.id); }
+    async transition(actorId: string, id: string, key: string, input: {
+        action: "COMPLETE" | "CLOSE" | "REMOVE";
+        expectedVersion: number;
+    }) {
+        return this.mutate(actorId, key, "TRANSITION", "POST:/me/listings/" + id + "/transitions", input, async (m) => {
+            const row = await this.editable(m, actorId, id, input.expectedVersion);
+            if (row.status === "REMOVED" || (row.status !== "OPEN" && input.action !== "REMOVE"))
+                throw new AuthError(409, "INVALID_TRANSITION");
+            const status = input.action === "COMPLETE" ? "COMPLETED" : input.action === "CLOSE" ? "CLOSED" : "REMOVED";
+            const completion = input.action === "COMPLETE" ? row.type === "SELL" ? "SOLD" : row.type === "BUY" ? "FOUND" : "EXCHANGED" : null;
+            await m.getRepository(Listing).update(id, { status, completion, removalActor: input.action === "REMOVE" ? "OWNER" : null, priorStatus: input.action === "REMOVE" ? row.status : null, version: row.version + 1 });
+            return this.read(actorId, id, m);
+        });
     }
 }

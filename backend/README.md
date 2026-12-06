@@ -241,3 +241,13 @@ Backend đọc `.env` theo cơ chế dotenv. Nếu dùng worktree không chứa 
 Test đi qua HTTP thật: upload ảnh avatar → đọc hồ sơ → thay ảnh → đọc lại → DELETE → đọc lại. Chèn lỗi destroy có chủ đích để chứng minh 204 chỉ xác nhận unlink bền vững, intent cleanup vẫn còn và retry riêng account thực sự gọi provider. Kiểm tra account/bio và metadata ảnh tin của fixture giữ nguyên; đây không phải upload ảnh tin Cloudinary mới. Cleanup chỉ nhận account/media/public ID do chính lượt test tạo; không gọi command cleanup toàn cục. Destroy thành công là provider API chấp nhận, không phải chứng minh mọi CDN cache biến mất ngay.
 
 Bằng chứng local 2026-12-06: `RUN_CLOUDINARY_SMOKE=1` chạy focused file trên HTTP/PostgreSQL và Cloudinary thật: **2/2 PASS**. Bao gồm một case adapter và một case provider thật; sau test cleanup fixture/assets đã hoàn tất. Không có thao tác native picker/camera/điện thoại trong test này.
+
+### Listing lifecycle handoff (#143 / dependency #130)
+
+The private listing APIs now include cursor pagination `GET /api/v1/me/listings`, typed replacement `PUT /api/v1/me/listings/:listingId`, and `POST /api/v1/me/listings/:listingId/transitions` (`COMPLETE`, `CLOSE`, `REMOVE`). Owner identity comes from the session; updates/transitions require `expectedVersion` and an `Idempotency-Key` UUID. A stale version returns 409. Reuse the exact key/payload after an uncertain response, and reconcile via `GET /api/v1/me/listing-submissions/:key` before retrying. A durable FAILED outcome must not be treated as success; expired/unknown outcomes must not silently create a new operation.
+
+`COMPLETE` maps SELL/BUY/EXCHANGE to SOLD/FOUND/EXCHANGED. CLOSED and REMOVED are distinct outcomes, and an owner cannot reopen a closed or admin-removed listing. This is the owner's declared result, not a platform-verified transaction. Updates atomically attach/detach image metadata; detached provider assets are cleaned only after commit, with durable retry if the provider fails.
+
+Migration `AddListingLifecycle1794796181266` adds nullable completion/removalActor/priorStatus columns. It is preserved unchanged from the reviewed local #130 dependency; its down drops those columns and loses their values. Existing databases with it already applied must not rerun or edit migration history. New environments review and apply pending migrations using the documented scripts. `synchronize` and `migrationsRun` remain false.
+
+Public search/detail/chat are separate dependencies (#48/#49/#53/#54/#61?#63); these private APIs do not assert those integrations are complete. Test fixtures use scoped synthetic metadata and do not claim a fresh listing-image Cloudinary smoke or native-device acceptance.

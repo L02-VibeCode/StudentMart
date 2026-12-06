@@ -20,7 +20,10 @@ export function sendApiError(error: unknown, request: FastifyRequest, reply: Fas
     if (error instanceof AuthError) {
       status = error.status;
       code = error.code;
-      message = error.code === "INVALID_CREDENTIALS" ? "Email hoặc mật khẩu không đúng."
+      message = error.code === "VERSION_CONFLICT" ? "Listing changed; reload before applying edits."
+        : error.code === "INVALID_TRANSITION" ? "This listing action is no longer allowed."
+        : error.code === "INVALID_CURSOR" ? "Invalid listing cursor."
+        : error.code === "INVALID_CREDENTIALS" ? "Email hoặc mật khẩu không đúng."
         : error.code === "FORBIDDEN" ? "Tài khoản không được phép truy cập."
         : error.code === "RATE_LIMITED" ? "Bạn đã thử quá nhiều lần. Vui lòng thử lại sau."
         : error.code === "SESSION_EXPIRED" ? "Phiên đăng nhập đã hết hạn." : "Không thể xác thực yêu cầu.";
@@ -32,7 +35,7 @@ export function sendApiError(error: unknown, request: FastifyRequest, reply: Fas
       fields = {};
       for (const issue of error.issues) {
         const name = String(issue.path[0] ?? "body");
-        fields[["email", "password", "displayName", "bio", "declaredSchoolId", "areaId", "title", "description", "type", "categoryId", "mediaIds", "price", "budget", "condition", "exchangeWanted"].includes(name) ? name : "body"] = "Thông tin chưa hợp lệ.";
+        fields[["email", "password", "displayName", "bio", "declaredSchoolId", "areaId", "title", "description", "type", "categoryId", "mediaIds", "price", "budget", "condition", "exchangeWanted", "expectedVersion", "action", "cursor", "limit", "status"].includes(name) ? name : "body"] = "Thông tin chưa hợp lệ.";
       }
     } else if (error instanceof EmailAlreadyExistsError) {
       status = 409;

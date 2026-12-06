@@ -48,6 +48,12 @@ export class Listing {
     exchangeWanted!: string | null;
     @Column({ type: "varchar", length: 16, default: "OPEN" })
     status!: string;
+    @Column({ type: "varchar", length: 16, nullable: true })
+    completion!: "SOLD" | "FOUND" | "EXCHANGED" | null;
+    @Column({ type: "varchar", length: 16, nullable: true })
+    removalActor!: "OWNER" | "ADMIN" | null;
+    @Column({ type: "varchar", length: 16, nullable: true })
+    priorStatus!: string | null;
     @Column({ type: "integer", default: 1 })
     version!: number;
     @CreateDateColumn({ type: "timestamptz" })
