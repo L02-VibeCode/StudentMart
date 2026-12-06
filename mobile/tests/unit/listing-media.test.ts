@@ -17,6 +17,22 @@ async function setup() {
   return {model,repository,pick,auth,api,setActor:(index:number)=>{actor=index;}};
 }
 describe("listing media",()=>{
+  it("retains previous entries on camera denial and offers settings only when blocked",async()=>{
+    const {model,pick}=await setup();await model.choose();
+    pick.mockRejectedValueOnce(new AuthError("CAMERA_BLOCKED","Camera blocked"));await model.choose("camera");
+    expect(pick).toHaveBeenLastCalledWith(7,"camera");expect(model.getSnapshot().entries).toHaveLength(1);
+    expect(model.getSnapshot()).toMatchObject({settingsAvailable:true,message:"Camera blocked",busy:false});
+    pick.mockRejectedValueOnce(new AuthError("CAMERA_DENIED","Camera denied"));await model.choose("camera");
+    expect(model.getSnapshot().settingsAvailable).toBe(false);expect(model.getSnapshot().entries).toHaveLength(1);model.dispose();
+  });
+  it("drops late camera results and permission errors after logout or account change",async()=>{
+    const {model,pick,auth,setActor}=await setup();const late=deferred<typeof image[] | null>();pick.mockReturnValueOnce(late.promise);
+    const choosing=model.choose("camera");await model.choose();expect(pick).toHaveBeenCalledTimes(1);
+    await auth.endSession();setActor(2);await auth.login({email:account(2).email,password:"test-password"});late.resolve([image]);await choosing;
+    expect(model.getSnapshot()).toMatchObject({entries:[],busy:false,settingsAvailable:false,message:""});
+    const denied=deferred<typeof image[] | null>();pick.mockReturnValueOnce(denied.promise);const pending=model.choose("camera");model.reset();
+    denied.reject(new AuthError("CAMERA_BLOCKED","A permission error"));await pending;expect(model.getSnapshot().message).toBe("");model.dispose();
+  });
   it("keeps local and confirmed images separate, preserves order and cancellation",async()=>{
     const {model,pick}=await setup();pick.mockResolvedValueOnce([image,{...image,name:"second.jpg"}]);await model.choose();
     expect(()=>model.confirmedIds()).toThrow();const [a,b]=model.getSnapshot().entries;await model.upload(a.key);await model.upload(b.key);model.move(b.key,-1);

@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Alert, Linking, Image, Pressable, StyleSheet, Text, View } from "react-native";
 import type { ListingMediaModel } from "../business/listing-media-model";
 export function ListingMediaPicker({ model }: { model: ListingMediaModel }) {
   const state = useSyncExternalStore(model.subscribe, model.getSnapshot);
@@ -7,6 +7,8 @@ export function ListingMediaPicker({ model }: { model: ListingMediaModel }) {
     <Text accessibilityRole="header" style={styles.heading}>Ảnh tin đăng ({state.entries.length}/8)</Text>
     <Text style={styles.hint}>JPEG, PNG hoặc WebP; tối đa 10 MiB/ảnh, 24 megapixel. Ảnh đầu tiên là ảnh bìa. Chọn ảnh không đồng nghĩa đã đăng tin.</Text>
     <Pressable accessibilityRole="button" disabled={state.busy || state.entries.length >= 8} onPress={() => { void model.choose(); }} style={[styles.button, (state.busy || state.entries.length >= 8) && styles.disabled]}><Text style={styles.buttonText}>+ Chọn ảnh từ thư viện</Text></Pressable>
+    <Pressable accessibilityRole="button" disabled={state.busy || state.entries.length >= 8} onPress={() => { void model.choose("camera"); }} style={[styles.button, (state.busy || state.entries.length >= 8) && styles.disabled]}><Text style={styles.buttonText}>Chụp ảnh</Text></Pressable>
+    {state.settingsAvailable && <Pressable accessibilityRole="button" style={styles.action} onPress={() => { void Linking.openSettings().catch(() => Alert.alert("Chưa mở được cài đặt", "Bạn có thể mở Cài đặt của thiết bị và cho phép StudentMart dùng camera, hoặc chọn ảnh từ thư viện.")); }}><Text style={styles.link}>Mở cài đặt quyền camera</Text></Pressable>}
     {state.busy && <View accessibilityLiveRegion="polite"><ActivityIndicator color="#AD4709" /><Text>Đang xử lý ảnh…</Text></View>}
     {state.entries.length === 0 && <Text style={styles.hint}>Chưa có ảnh. Ảnh đã chọn sẽ hiện tại đây.</Text>}
     {state.entries.map((entry, index) => <View style={styles.card} key={entry.key}>
