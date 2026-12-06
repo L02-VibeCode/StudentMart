@@ -67,3 +67,6 @@ Expo dependency check báo `expo 58.0.25` mong đợi `~58.1.1`, `expo-crypto 58
 ## Đánh giá bàn giao
 
 Code và smoke provider sẵn sàng review. **Chưa nghiệm thu đầy đủ #142**: native còn chờ, editor phụ thuộc #130, full integration fail do schema môi trường và Expo check còn version drift. PR phải ghi rõ các điểm này, giữ issue ở Review khi PR sẵn sàng, không tự Done/đóng issue hoặc merge.
+## Ghi chú tài liệu theo phiên bản
+
+Dependency cài đặt là `expo-image-picker ~58.0.10` trong Expo SDK 58. Tham chiếu chính thức: https://docs.expo.dev/versions/v58.0.0/sdk/imagepicker/ (camera permission, system photo picker và config plugin). Camera dùng `requestCameraPermissionsAsync` trước `launchCameraAsync`; library dùng system picker và không yêu cầu quyền đọc toàn bộ thư viện trong luồng này. `microphonePermission: false` giữ Android `RECORD_AUDIO` ngoài cấu hình plugin cho luồng ảnh; cần kiểm chứng binary phát hành cuối. Đổi permission plugin yêu cầu build lại native; export JS không cập nhật quyền của binary đã cài.
