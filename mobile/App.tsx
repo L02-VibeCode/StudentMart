@@ -1,3 +1,11 @@
+import { createNativeListingDraftStore } from "./src/features/listings/data/native-listing-draft-store";
+import { createListingDraftBinding, serializeDraftStore } from "./src/features/listings/business/listing-draft-binding";
+import { createListingManageRepository } from "./src/features/listings/data/listing-manage-repository";
+import { createMyListingsModel } from "./src/features/listings/business/my-listings-model";
+import { createListingEditModel, createListingActionsModel } from "./src/features/listings/business/listing-edit-model";
+import { MyListingsScreen } from "./src/features/listings/presentation/my-listings-screen";
+import { ListingEditScreen } from "./src/features/listings/presentation/listing-edit-screen";
+import { ManageListingScreen } from "./src/features/listings/presentation/manage-listing-screen";
 import { randomUUID } from "expo-crypto";
 import { createListingCreateRepository } from "./src/features/listings/data/listing-create-repository";
 import { createListingCreateModel } from "./src/features/listings/business/listing-create-model";
@@ -44,9 +52,29 @@ const navigation = createSessionNavigation(auth, { ...unavailableListings, async
 const avatar = createAvatarModel(createNativeAvatarRepository(API_URL, auth), auth, pickAvatar);
 const profileEdit = createProfileEditModel(createProfileEditRepository(API_URL, auth), auth);
 const listingMedia = createListingMediaModel(createNativeListingMediaRepository(API_URL, auth), auth, pickListingImages);
+const editMedia = createListingMediaModel(createNativeListingMediaRepository(API_URL, auth), auth, pickListingImages);
+const listingManageRepository=createListingManageRepository(API_URL,auth);
+const myListings=createMyListingsModel(listingManageRepository,auth);
+const listingEdit=createListingEditModel(listingManageRepository,listingCreateRepository.catalog,auth,editMedia,randomUUID);
+const listingActions=createListingActionsModel(listingManageRepository,auth,randomUUID);
 const listingCreate = createListingCreateModel(listingCreateRepository, auth, listingMedia, randomUUID);
+const draftStore = serializeDraftStore(createNativeListingDraftStore());
+const createDraft = createListingDraftBinding(draftStore, auth, "create", listingCreate, listingMedia);
+accountResources.register({ clearPrivate: accountId => draftStore.clearAccount(accountId) });
+const manageModels = new Map<string, ReturnType<typeof createListingActionsModel>>();
+const editModels = new Map<string, {model: ReturnType<typeof createListingEditModel>; media: ReturnType<typeof createListingMediaModel>; draft: ReturnType<typeof createListingDraftBinding>}>();
+function manageFor(id:string) { let model=manageModels.get(id); if(!model){model=createListingActionsModel(listingManageRepository,auth,randomUUID);manageModels.set(id,model);}return model; }
+function editFor(id:string) {
+ let value=editModels.get(id);
+ if(!value){
+  const media=createListingMediaModel(createNativeListingMediaRepository(API_URL,auth),auth,pickListingImages);
+  const model=createListingEditModel(listingManageRepository,listingCreateRepository.catalog,auth,media,randomUUID);
+  value={media,model,draft:createListingDraftBinding(draftStore,auth,"edit-"+id,model,media)};editModels.set(id,value);
+ }
+ return value;
+}
 const profile = createProfileModel(createProfileRepository(auth), auth);
-accountResources.register({ async clearPrivate() { profile.reset(); profileEdit.reset(); avatar.reset(); listingMedia.reset(); listingCreate.reset(); } });
+accountResources.register({ async clearPrivate() { profile.reset(); profileEdit.reset(); avatar.reset(); listingMedia.reset(); listingCreate.reset(); editMedia.reset(); myListings.reset(); listingEdit.reset(); listingActions.reset(); manageModels.forEach(m=>m.dispose());manageModels.clear();editModels.forEach(v=>{v.draft.dispose();v.model.dispose();v.media.dispose();});editModels.clear(); } });
 
 async function cancelLogin() {
   const pendingLogin = auth.getSnapshot().status === "guest" && auth.getSnapshot().busy;
@@ -67,7 +95,7 @@ export default function App() {
   useEffect(() => {
     const subscription = AppState.addEventListener("change", next => {
       // Guest forms have no credential to revalidate; keep autofill/background transitions from discarding them.
-      if (next === "active" && ["profile-edit", "listing-media", "compose"].includes(navigation.getSnapshot().route.name) && auth.getSnapshot().status === "authenticated") {
+      if (next === "active" && ["profile-edit", "listing-media", "compose", "listing-edit"].includes(navigation.getSnapshot().route.name) && auth.getSnapshot().status === "authenticated") {
         // Revalidate without replacing the epoch/draft when the system image picker returns.
         void auth.runPrivate(async () => undefined).catch(() => undefined);
       } else if (next === "active" && auth.getSnapshot().status !== "guest") void auth.restore({ force: true });
@@ -75,7 +103,7 @@ export default function App() {
     const back = BackHandler.addEventListener("hardwareBackPress", () => {
       const route = navigation.getSnapshot().route.name;
       if (["login", "register"].includes(route)) { void cancelLogin(); return true; }
-      if (route === "profile-edit" || route === "compose") return true;
+      if (route === "profile-edit" || route === "compose" || route === "listing-edit") return true;
       if (["profile-verification"].includes(route)) { void navigation.request({ action: "openPrivateProfile" }); return true; }
       if (route !== "browse") { navigation.browse(); return true; }
       return false;
@@ -90,7 +118,7 @@ export default function App() {
     screen = <AuthLayout title="Đang xác nhận quyền truy cập" subtitle="Kiểm tra lại phiên và ngữ cảnh trước khi tiếp tục."><ActivityIndicator /><AuthButton label="Hủy, quay lại" onPress={navigation.cancelLogin} /></AuthLayout>;
   } else if (route.name === "profile" && state.status === "authenticated" && state.account) {
     screen = <AccountScreen key={state.account.id} model={profile} onBrowse={navigation.browse}
-      onListingMedia={navigation.listingMedia} onEdit={() => navigation.profileDestination("edit")} onVerify={() => navigation.profileDestination("verification")}
+      onMyListings={()=>{void navigation.request({action:"openMyListings"});}} onListingMedia={navigation.listingMedia} onEdit={() => navigation.profileDestination("edit")} onVerify={() => navigation.profileDestination("verification")}
       onEndSession={async () => { navigation.resetForLogout(); await auth.endSession(); }} />;
   } else if (route.name === "listing-media" && state.status === "authenticated") {
     screen = <AuthLayout title="Chuẩn bị ảnh tin đăng" subtitle="Ảnh tải lên được giữ tối đa 24 giờ khi chưa gắn tin. Chức năng đăng tin đang được triển khai riêng; đây chưa phải tin đã đăng."><ListingMediaPicker model={listingMedia} /><AuthButton label="Quay về hồ sơ" onPress={() => { void navigation.request({ action: "openPrivateProfile" }); }} /></AuthLayout>;
@@ -103,17 +131,21 @@ export default function App() {
       <AuthButton label="Quay về hồ sơ" onPress={() => { void navigation.request({ action: "openPrivateProfile" }); }} />
     </AuthLayout>;
   } else if (route.name === "compose" && state.status === "authenticated") {
-    screen = <ListingComposeScreen model={listingCreate} media={listingMedia} onBack={navigation.browse} onCreated={navigation.ownListing} />;
+    screen = <ListingComposeScreen model={listingCreate} media={listingMedia} draftBinding={createDraft} onBack={navigation.browse} onCreated={navigation.ownListing} />;
   } else if (route.name === "own-listing" && state.status === "authenticated") {
-    screen = <OwnListingScreen key={route.listingId} id={route.listingId} repository={listingCreateRepository} onBrowse={navigation.browse} onNew={() => { listingCreate.reset(); listingMedia.reset(); void navigation.request({ action: "createListing" }); }} />;
-  } else if (route.name === "register") {
+    screen = <ManageListingScreen key={route.listingId} id={route.listingId} model={manageFor(route.listingId)} onEdit={navigation.editListing} onBack={() => { void navigation.request({action:"openMyListings"}); }} />;
+  } else if(route.name === "my-listings" && state.status === "authenticated") {
+ screen=<MyListingsScreen model={myListings} onOpen={navigation.ownListing} onCreate={()=>{void navigation.request({action:"createListing"});}} onBack={navigation.browse}/>;
+ } else if(route.name === "listing-edit" && state.status === "authenticated") {
+ screen=<ListingEditScreen id={route.listingId} model={editFor(route.listingId).model} media={editFor(route.listingId).media} draftBinding={editFor(route.listingId).draft} onBack={()=>navigation.ownListing(route.listingId)} onSaved={id=>{myListings.reset();navigation.ownListing(id);}}/>;
+ } else if (route.name === "register") {
     screen = <RegisterScreen register={register} onRegistered={email => navigation.login(email, true)} onLogin={() => navigation.login()} />;
   } else if (route.name === "login") {
     screen = <LoginScreen key={`${route.email}:${route.created}`} email={route.email} created={route.created} login={login} notice={nav.message || state.message} onRegister={navigation.register} onCancel={() => { void cancelLogin(); }} />;
   } else if (route.name === "listing") {
     screen = <ListingScreen key={route.listingId} id={route.listingId} gateway={unavailableListings} onContact={() => { void navigation.request({ action: "contactListing", listingId: route.listingId }); }} onBrowse={navigation.browse} contactReady={route.contactReady} message={nav.message} />;
   } else {
-    screen = <BrowseScreen gateway={unavailableListings} onListing={navigation.openListing} onCreate={() => { void navigation.request({ action: "createListing" }); }} onProfile={() => { void navigation.request({ action: "openPrivateProfile" }); }} onLogin={() => navigation.login()} signedIn={state.status === "authenticated"} message={nav.message || state.message} />;
+    screen = <BrowseScreen gateway={unavailableListings} onListing={navigation.openListing} onCreate={() => { void navigation.request({ action: "createListing" }); }} onMyListings={()=>{void navigation.request({action:"openMyListings"});}} onProfile={() => { void navigation.request({ action: "openPrivateProfile" }); }} onLogin={() => navigation.login()} signedIn={state.status === "authenticated"} message={nav.message || state.message} />;
   }
   return <SafeAreaProvider>
     <StatusBar style="dark" />

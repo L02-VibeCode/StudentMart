@@ -2,9 +2,9 @@ import { AuthError } from "../features/auth/business/auth";
 import type { AuthCoordinator } from "../features/auth/business/auth-coordinator";
 import type { ListingGateway } from "../features/listings/business/listing-gateway";
 
-export type ReturnIntent = { action: "contactListing"; listingId: string } | { action: "createListing" } | { action: "openPrivateProfile" };
+export type ReturnIntent = { action: "contactListing"; listingId: string } | { action: "createListing" } | { action: "openPrivateProfile" } | { action: "openMyListings" };
 export type Route = { name: "browse" } | { name: "listing"; listingId: string; contactReady?: boolean }
-  | { name: "own-listing"; listingId: string } | { name: "listing-media" } | { name: "compose" } | { name: "profile" } | { name: "profile-edit" } | { name: "profile-verification" } | { name: "recovery" }
+  | { name: "my-listings" } | { name: "listing-edit"; listingId:string } | { name: "own-listing"; listingId: string } | { name: "listing-media" } | { name: "compose" } | { name: "profile" } | { name: "profile-edit" } | { name: "profile-verification" } | { name: "recovery" }
   | { name: "login"; email: string; created: boolean } | { name: "register" };
 const publicOrigin = (route: Route): Route => route.name === "listing" ? { name: "listing", listingId: route.listingId } : { name: "browse" };
 
@@ -14,7 +14,7 @@ export function parseIntent(value: unknown): ReturnIntent | null {
   if (intent.action === "contactListing" && typeof intent.listingId === "string"
     && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(intent.listingId)
     && Object.keys(intent).length === 2) return { action: "contactListing", listingId: intent.listingId };
-  if (typeof intent.action === "string" && ["createListing", "openPrivateProfile"].includes(intent.action) && Object.keys(intent).length === 1) return { action: intent.action as "createListing" | "openPrivateProfile" };
+  if (typeof intent.action === "string" && ["createListing", "openPrivateProfile", "openMyListings"].includes(intent.action) && Object.keys(intent).length === 1) return { action: intent.action as "createListing" | "openPrivateProfile" | "openMyListings" };
   return null;
 }
 
@@ -42,7 +42,7 @@ export function createSessionNavigation(auth: AuthCoordinator, listings: Listing
       });
       if (attempt !== generation) return;
       const route: Route = intent.action === "contactListing" ? { name: "listing", listingId: intent.listingId, contactReady: true }
-        : intent.action === "createListing" ? { name: "compose" } : { name: "profile" };
+        : intent.action === "createListing" ? { name: "compose" } : intent.action === "openMyListings" ? { name:"my-listings" } : { name: "profile" };
       const actor = auth.getSnapshot();
       contactLease = route.name === "listing" && actor.account ? { epoch: actor.epoch, accountId: actor.account.id } : null;
       update({ route, intent: null });
@@ -76,7 +76,7 @@ export function createSessionNavigation(auth: AuthCoordinator, listings: Listing
       update({ route: { name: "login", email: "", created: false } });
     } else if (["restricted", "offline", "blocked"].includes(current.status) && !current.busy && state.intent) {
       update({ route: { name: "recovery" } });
-    } else if (["profile", "profile-edit", "profile-verification", "listing-media", "compose", "own-listing"].includes(state.route.name)) {
+    } else if (["profile", "profile-edit", "profile-verification", "listing-media", "compose", "own-listing", "my-listings", "listing-edit"].includes(state.route.name)) {
       generation++;
       update({ intent: state.route.name !== "compose" ? { action: "openPrivateProfile" } : { action: "createListing" },
         route: current.status === "guest" ? { name: "login", email: "", created: false } : { name: "recovery" }, resuming: false });
@@ -102,6 +102,7 @@ export function createSessionNavigation(auth: AuthCoordinator, listings: Listing
     register() { update({ route: { name: "register" }, message: "" }); },
     cancelLogin() { generation++; update({ route: origin, intent: null, resuming: false, message: "" }); },
     recovery() { update({ route: { name: "recovery" } }); },
+    editListing(id:string) { if(auth.getSnapshot().status!=="authenticated" || !parseIntent({action:"contactListing",listingId:id}))return; generation++; update({route:{name:"listing-edit",listingId:id},intent:null,resuming:false,message:""}); },
     ownListing(id: string) { if (auth.getSnapshot().status !== "authenticated" || !parseIntent({ action: "contactListing", listingId: id })) return; generation++; update({ route: { name: "own-listing", listingId: id }, intent: null, resuming: false, message: "" }); },
     listingMedia() { if (auth.getSnapshot().status !== "authenticated") return; generation++; update({ route: { name: "listing-media" }, intent: null, resuming: false, message: "" }); },
     profileDestination(destination: "edit" | "verification") {

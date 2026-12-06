@@ -121,3 +121,19 @@ Trong trình chọn ảnh của form đăng tin hoặc trang chuẩn bị ảnh,
 Development/production build phải build lại để áp dụng `cameraPermission` trong app.json; reload Metro không cập nhật quyền native. Expo Go dùng quyền của ứng dụng Expo Go; camera cần thiết bị có camera thật. Chưa có bằng chứng chạy camera/picker trên Android/iPhone trong #142. Editor #130 chưa nằm trên main khi triển khai; component ảnh dùng chung đã sẵn sàng nhưng chưa nghiệm thu editor.
 
 Bằng chứng local #142: mobile typecheck và 108 unit tests PASS; export Android/iOS PASS. `expo install --check` FAIL và Expo Doctor 19/20 vì dependency nền cũ: expo 58.0.25 (expected ~58.1.1), expo-crypto 58.0.8 (expected ~58.0.9), expo-file-system 58.0.13 (expected ~58.0.16). Ticket không nâng phiên bản thư viện. Mock native adapter không chứng minh quyền/camera/safe area/VoiceOver/TalkBack trên thiết bị thật.
+## Bản nháp tin đăng (#143/#144)
+
+Tin của tôi có danh sách phân trang/lọc trạng thái, sửa tin và xác nhận hoàn tất/đóng/gỡ; dữ liệu lấy từ API thật. Phần feed/tìm kiếm/chi tiết công khai/chat vẫn cần các ticket sở hữu, không có dữ liệu demo để thay thế.
+
+Màn hình tạo/sửa tin tự lưu bản nháp riêng theo tài khoản vào vùng `Paths.document/listing-drafts-v1/<account>/<draft>` bằng Expo FileSystem hiện có. Mỗi bản nháp có schema version 1, draftId `create` hoặc `edit-<listingId>`, nội dung, ảnh và checkpoint key/payload bất biến nếu đã bắt đầu gửi. Không lưu password hoặc token trong bản nháp. Đóng app rồi mở lại bằng đúng tài khoản, vào lại màn hình tạo/sửa tin để chọn **Phục hồi bản nháp** hoặc **Bỏ bản nháp**. Không tự đăng tin khi mở lại.
+
+- Ảnh local được copy vào thư mục bền vững riêng trước khi báo đã lưu; ảnh staged hết hạn 24 giờ hoặc mất file cần tải/chọn lại. Khôi phục không tự upload ảnh.
+- Checkpoint dùng manifest revision mới; không xóa bản được xác nhận trước khi hoàn tất ghi bản tiếp theo. File lỗi/copy lỗi/dung lượng thiếu được báo rõ, không coi là lưu thành công. Manifest mới nhất bị hỏng không được fallback về key cũ để gửi lại.
+- Trước POST/PUT, key và payload phải được ghi thành công; lỗi storage chặn request. Kết quả chưa rõ phải được đối chiếu với server trước khi retry cùng key; không được bỏ draft khi còn mutation đang chạy/chưa rõ kết quả.
+- Draft sửa được đọc lại tin thật khi phục hồi; phiên bản khác, trạng thái đã kết thúc/gỡ hoặc mất quyền sẽ chặn ghi đè. Nội dung còn được giữ để tham khảo; cần tải lại tin mới trước khi sửa tiếp.
+- Thành công đã được server xác nhận mới xóa draft/reset form; đăng xuất dọn riêng thư mục của tài khoản theo hàng đợi, tránh write trễ tạo lại dữ liệu. Không sync nhiều thiết bị.
+- Chỉ thông báo **Đã lưu bản nháp trên thiết bị** mới là ACK local; khi báo lỗi cần thử lưu lại trước khi tắt app.
+
+Kiểm tra FE: 127 unit tests PASS (bao gồm FileSystem mock repeated-save/copy failure/last-valid/corrupt/expiry/logout queue, checkpoint/discard/reopen); mobile typecheck PASS. Export Android/iOS PASS. `expo install --check` FAIL và Doctor 19/20 do ba phiên bản nền: expo58.0.25 so với~58.1.1; crypto58.0.8/~58.0.9; file-system58.0.13/~58.0.16. Không thêm hoặc nâng dependency trong ticket này. Các unit/memory/HTTP tests và export không chứng minh thao tác app-kill, filesystem native, quyền ảnh, camera, bàn phím/safe-area hoặc accessibility trên iOS/Android thật.
+
+Tài liệu API đã đối chiếu: Expo SDK58 FileSystem https://docs.expo.dev/versions/v58.0.0/sdk/filesystem/ (installed expo-file-system~58.0.13): `Directory`, `File`, `Paths.document`, `copy`, `list`, `write`, `move`. Typecheck và adapter mock xác minh usage; rename/persistence vật lý khi kill/power-loss vẫn cần thiết bị. Bản nháp lưu trên thiết bị, không phải tính năng sync/server draft.

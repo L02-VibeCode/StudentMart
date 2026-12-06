@@ -17,6 +17,8 @@ export function createListingMediaModel(repository: ListingMediaRepository, auth
       catch (error) { if (current(n)) update({ entries: state.entries.map(e => e.key === entry.key ? { ...e, status: "error", error: error instanceof AuthError ? error.message : "Chưa tải được ảnh. Ảnh đã chọn vẫn được giữ để thử lại." } : e) }); }
   };
   return { getSnapshot: () => state, subscribe(l: () => void) { listeners.add(l); return () => { listeners.delete(l); }; }, reset,
+    restoreEntries(entries: ListingImageEntry[]) { reset(); sequence = Math.max(sequence, ...entries.map(e => Number(e.key) || 0)); update({ entries: entries.map(e => ({ ...e, status: e.media && Date.parse(e.media.expiresAt) > now() ? "confirmed" as const : "error" as const, error: e.media && Date.parse(e.media.expiresAt) > now() ? "" : e.error || "Ảnh cần tải lại trước khi lưu tin." })) }); },
+    prefill(images: {id:string;url:string;width:number;height:number}[]) { reset(); update({entries:images.map(image=>({key:String(++sequence),asset:{uri:image.url,name:"attached.webp",mimeType:"image/webp"},status:"confirmed" as const,media:{...image,expiresAt:"9999-12-31T00:00:00.000Z"},error:""}))}); },
     async choose(source: "library" | "camera" = "library") {
       if (state.busy) return; requireOwner(); const remaining = MAX_LISTING_IMAGES - state.entries.length;
       if (!remaining) { update({ message: "Bạn đã chọn đủ 8 ảnh." }); return; }
@@ -43,7 +45,7 @@ export function createListingMediaModel(repository: ListingMediaRepository, auth
     async remove(key: string) {
       if (state.busy) return; requireOwner(); const entry = state.entries.find(e => e.key === key); if (!entry) return;
       const n = generation; update({ busy: true, message: "" });
-      try { if (entry.media) await repository.remove(entry.media.id); if (current(n)) update({ entries: state.entries.filter(e => e.key !== key) }); }
+      try { if (entry.media && entry.media.expiresAt !== "9999-12-31T00:00:00.000Z") await repository.remove(entry.media.id); if (current(n)) update({ entries: state.entries.filter(e => e.key !== key) }); }
       catch (error) { if (current(n)) update({ message: error instanceof AuthError ? error.message : "Chưa xóa được ảnh. Ảnh hiện tại được giữ nguyên." }); }
       finally { if (current(n)) update({ busy: false }); }
     },

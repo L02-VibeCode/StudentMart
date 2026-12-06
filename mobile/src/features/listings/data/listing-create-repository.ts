@@ -12,7 +12,7 @@ export function parseOwnListing(value: unknown): OwnListing {
   if (v.type === "SELL" && (!Number.isInteger(v.price) || v.price! < 0)) throw invalid();
   if (v.type === "BUY" && !(v.budget === null || Number.isInteger(v.budget) && v.budget! >= 0)) throw invalid();
   if (v.type === "EXCHANGE" && typeof v.exchangeWanted !== "string") throw invalid();
-  return { id: v.id, type: v.type, title: v.title, description: v.description, version: v.version, category: lookup(v.category), area: lookup(v.area), images, owner: { id: v.owner.id, displayName: v.owner.displayName, avatarUrl: typeof v.owner.avatarUrl === "string" ? v.owner.avatarUrl : null }, lifecycle: { status: v.lifecycle.status }, ...(v.type === "SELL" ? { price: v.price } : v.type === "BUY" ? { budget: v.budget } : { exchangeWanted: v.exchangeWanted }) };
+  return { id: v.id, type: v.type, title: v.title, description: v.description, version: v.version, category: lookup(v.category), area: lookup(v.area), images, owner: { id: v.owner.id, displayName: v.owner.displayName, avatarUrl: typeof v.owner.avatarUrl === "string" ? v.owner.avatarUrl : null }, lifecycle: { status: v.lifecycle.status, completion: v.lifecycle.completion ?? null, removalActor: v.lifecycle.removalActor ?? null }, ...(v.condition ? { condition: v.condition } : {}), ...(v.type === "SELL" ? { price: v.price } : v.type === "BUY" ? { budget: v.budget } : { exchangeWanted: v.exchangeWanted }) };
 }
 export function createListingCreateRepository(origin: string, auth: AuthCoordinator, request: ApiRequest = fetch): ListingCreateRepository {
   async function send(path: string, token: string, signal: AbortSignal, input?: unknown, key?: string, missing = false) {

@@ -6,7 +6,7 @@ import { profileDetails, profileInitials } from "../business/profile";
 import type { ProfileModel } from "../business/profile-model";
 import { useProfileViewModel } from "./use-profile-view-model";
 
-type Props = { model: ProfileModel; onEndSession: () => Promise<void>; onBrowse: () => void; onEdit: () => void; onVerify: () => void; onListingMedia: () => void };
+type Props = { model: ProfileModel; onEndSession: () => Promise<void>; onBrowse: () => void; onEdit: () => void; onVerify: () => void; onMyListings: () => void; onListingMedia: () => void };
 
 function Avatar({ name, url }: { name: string; url: string | null }) {
   const [failed, setFailed] = useState(false);
@@ -15,7 +15,7 @@ function Avatar({ name, url }: { name: string; url: string | null }) {
     : <View style={[styles.avatar, styles.avatarFallback]} accessibilityLabel="Ảnh đại diện mặc định"><Text style={styles.initials}>{profileInitials(name)}</Text></View>;
 }
 
-export function AccountScreen({ model, onEndSession, onBrowse, onEdit, onVerify, onListingMedia }: Props) {
+export function AccountScreen({ model, onEndSession, onBrowse, onEdit, onVerify, onMyListings, onListingMedia }: Props) {
   const { state, retry } = useProfileViewModel(model);
   function confirm() {
     Alert.alert("Đăng xuất?", "Thông tin đăng nhập và dữ liệu riêng sẽ được dọn trên thiết bị này. Dữ liệu tài khoản trên máy chủ được giữ nguyên.", [
@@ -42,6 +42,7 @@ export function AccountScreen({ model, onEndSession, onBrowse, onEdit, onVerify,
           <Text style={styles.muted}>Xác thực email trường là tùy chọn. Nhãn chỉ xác nhận quyền truy cập email trường tại thời điểm xác thực, không bảo đảm uy tín hoặc chất lượng hàng.</Text>
           <View style={styles.section}><Text style={styles.label}>Giới thiệu</Text><Text style={[styles.body, !account.bio?.trim() && styles.muted]}>{details.bio}</Text></View>
           <AuthButton label="Chỉnh sửa hồ sơ" onPress={onEdit} />
+          <AuthButton label="Tin của tôi" onPress={onMyListings} />
           <Text style={styles.sectionTitle}>Tài khoản & cài đặt</Text>
           <View style={styles.card}>
             <View style={styles.row}><Text style={styles.label}>Email đăng nhập</Text><Text selectable style={styles.body}>{account.email}</Text></View>

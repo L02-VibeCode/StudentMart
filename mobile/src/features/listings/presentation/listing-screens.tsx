@@ -4,9 +4,9 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import type { ListingGateway, PublicListing } from "../business/listing-gateway";
 import { AuthButton, AuthField, AuthLayout, styles } from "../../auth/presentation/auth-components";
 
-export function BrowseScreen({ gateway, onListing, onCreate, onProfile, onLogin, signedIn, message }: {
+export function BrowseScreen({ gateway, onListing, onCreate, onProfile, onLogin, onMyListings, signedIn, message }: {
   gateway: ListingGateway; onListing: (id: string) => void; onCreate: () => void; onProfile: () => void;
-  onLogin: () => void; signedIn: boolean; message: string;
+  onMyListings: () => void; onLogin: () => void; signedIn: boolean; message: string;
 }) {
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState({ query: "", attempt: 0 });
@@ -26,6 +26,7 @@ export function BrowseScreen({ gateway, onListing, onCreate, onProfile, onLogin,
     <AuthField label="Tìm kiếm tin" placeholder="Bạn đang tìm món đồ nào?" value={query} onChangeText={setQuery} returnKeyType="search" onSubmitEditing={() => setSearch({ query, attempt: search.attempt + 1 })} />
     <AuthButton label="Tìm kiếm" onPress={() => setSearch({ query, attempt: search.attempt + 1 })} loading={result.loading} />
     <AuthButton label="Đăng tin" onPress={onCreate} />
+    <AuthButton label="Tin của tôi" onPress={onMyListings} />
     <AuthButton label="Cá nhân" onPress={onProfile} />
     {!signedIn && <AuthButton label="Đăng nhập" onPress={onLogin} />}
   </View>;

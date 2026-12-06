@@ -1,8 +1,10 @@
+import type { ListingDraftContent } from "./listing-draft-store";
 import { AuthError } from "../../auth/business/auth";
 import type { AuthCoordinator } from "../../auth/business/auth-coordinator";
 import { emptyListingDraft, listingDraftErrors, listingInput, type ListingCreateRepository, type ListingDraft, type ListingLookup, type OwnListing, type CreateListingInput } from "./listing-create";
 export function createListingCreateModel(repository: ListingCreateRepository, auth: AuthCoordinator, media: { confirmedIds(): string[]; reset(): void }, newKey: () => string) {
   let state = { draft: emptyListingDraft(), categories: [] as ListingLookup[], areas: [] as ListingLookup[], catalogStatus: "idle" as "idle" | "loading" | "ready" | "error", busy: false, uncertain: false, message: "", listing: null as OwnListing | null };
+  let checkpoint: null | (() => Promise<void>) = null;
   let attempt: { key: string; input: CreateListingInput } | null = null, generation = 0;
   let owner = auth.getSnapshot(); const listeners = new Set<() => void>();
   const update = (next: Partial<typeof state>) => { state = { ...state, ...next }; listeners.forEach(l => l()); };
@@ -12,6 +14,9 @@ export function createListingCreateModel(repository: ListingCreateRepository, au
   const confirm = (listing: OwnListing) => { if (listing.owner.id !== auth.getSnapshot().account?.id) throw new AuthError("IDENTITY_MISMATCH", "Không xác nhận được đúng chủ tin."); media.reset(); attempt = null; update({ listing, uncertain: false, message: "Đã đăng tin. Máy chủ đã xác nhận lưu." }); };
   return {
     getSnapshot: () => state, subscribe(l: () => void) { listeners.add(l); return () => { listeners.delete(l); }; }, reset,
+    setCheckpoint(save: (() => Promise<void>) | null) { checkpoint = save; },
+    draftContent(): ListingDraftContent { return JSON.parse(JSON.stringify({ draft: state.draft, attempt, listing: null })); },
+    async restoreDraft(content: ListingDraftContent) { attempt = content.attempt; update({ draft: content.draft, uncertain: !!attempt, listing: null }); },
     errors: () => listingDraftErrors(state.draft),
     dirty: () => !!attempt || Object.entries(state.draft).some(([key, value]) => value !== emptyListingDraft()[key as keyof ListingDraft]),
     set<K extends keyof ListingDraft>(field: K, value: ListingDraft[K]) { if (state.busy || state.uncertain || state.listing) return; attempt = null; update({ draft: { ...state.draft, [field]: value }, message: "" }); },
@@ -35,6 +40,8 @@ export function createListingCreateModel(repository: ListingCreateRepository, au
           attempt = { key: newKey(), input };
         }
         update({ uncertain: true });
+        if (checkpoint) await checkpoint();
+        if (!current(n)) return;
         const listing = await repository.create(attempt.input, attempt.key);
         if (current(n)) confirm(listing);
       } catch (error) {
