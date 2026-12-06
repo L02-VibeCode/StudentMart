@@ -225,3 +225,19 @@ Listing, ordered ListingImage and mutation success commit atomically with locked
 Creation admits a durable actor/key record before side effects. A PostgreSQL session advisory lock serializes the attempt across admission and result transactions; simultaneous requests return409/Retry-After or replay the one completed result. On process crash the connection releases the lock; a subsequent same-key request can safely resume PROCESSING because listing/image/success commit together. Deterministic rolled-back business failures persist FAILED; transient failures remain unresolved for same-key retry. Replays preserve the original response snapshot, with Idempotency-Replayed:true. After24h the durable actor/key/hash/outcome tombstone rejects reuse with410; no automatic pruning or new-key retry is installed.
 
 Migration AddListingCreation1794710883065 creates ListingCategory, Listing, ListingImage and ListingMutation with foreign keys/checks/unique indexes. Reviewed up is additive; down deletes these new tables/data and was not executed. Applied student-mart:8migrations, none pending, schema matches. Existing tables/data preserved. No synchronize/reset. Editing/lifecycle mutations, public search/detail/chat and durable draft persistence remain separate tasks.
+
+## Avatar smoke và cleanup có giới hạn — #142
+
+Chạy từ root sau khi cài dependencies và chuẩn bị database/migrations hiện có:
+
+```powershell
+$env:RUN_CLOUDINARY_SMOKE = '1'
+pnpm.cmd --filter studentmart-backend exec vitest run tests/integration/avatar-cleanup-smoke.test.ts
+Remove-Item Env:RUN_CLOUDINARY_SMOKE
+```
+
+Backend đọc `.env` theo cơ chế dotenv. Nếu dùng worktree không chứa `.env`, đặt `DOTENV_CONFIG_PATH` trỏ đến file cấu hình local đã có; không commit file đó. Cần `DATABASE_URL` của `student-mart` và cấu hình Cloudinary. Khi bật smoke mà thiếu provider config, test fail, không tự thay bằng mock. Không bật biến thì case Cloudinary skip; case HTTP/PostgreSQL với adapter vẫn chạy. Không chạy bằng production config: test tạo tài khoản/phiên/media metadata tạm trên database được chọn. Không tự apply migration/reset database.
+
+Test đi qua HTTP thật: upload ảnh avatar → đọc hồ sơ → thay ảnh → đọc lại → DELETE → đọc lại. Chèn lỗi destroy có chủ đích để chứng minh 204 chỉ xác nhận unlink bền vững, intent cleanup vẫn còn và retry riêng account thực sự gọi provider. Kiểm tra account/bio và metadata ảnh tin của fixture giữ nguyên; đây không phải upload ảnh tin Cloudinary mới. Cleanup chỉ nhận account/media/public ID do chính lượt test tạo; không gọi command cleanup toàn cục. Destroy thành công là provider API chấp nhận, không phải chứng minh mọi CDN cache biến mất ngay.
+
+Bằng chứng local 2026-12-06: `RUN_CLOUDINARY_SMOKE=1` chạy focused file trên HTTP/PostgreSQL và Cloudinary thật: **2/2 PASS**. Bao gồm một case adapter và một case provider thật; sau test cleanup fixture/assets đã hoàn tất. Không có thao tác native picker/camera/điện thoại trong test này.
