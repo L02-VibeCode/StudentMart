@@ -1,5 +1,5 @@
-import { useEffect, useSyncExternalStore } from "react";
-import { Alert, BackHandler, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { ActivityIndicator, Alert, BackHandler, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import type { AvatarModel } from "../business/avatar-model";
 import { AuthButton, AuthField } from "../../auth/presentation/auth-components";
@@ -20,6 +20,7 @@ type Props = {
 export function ProfileEditScreen({ model, avatar, onBack, onHome, onCategories, onCreate, onProfile }: Props) {
   const state = useSyncExternalStore(model.subscribe, model.getSnapshot);
   const image = useSyncExternalStore(avatar.subscribe, avatar.getSnapshot);
+  const [openCatalog, setOpenCatalog] = useState<"schools" | "areas" | null>(null);
   function leaveTo(destination: () => void) {
     if (state.busy || image.busy) return;
     if (model.dirty() || image.pending) {
@@ -31,7 +32,7 @@ export function ProfileEditScreen({ model, avatar, onBack, onHome, onCategories,
   }
   useEffect(() => {
     avatar.reset();
-    void model.load().then(() => model.loadCatalog());
+    void model.load();
     return () => { model.reset(); avatar.reset(); };
   }, [model, avatar]);
   useEffect(() => {
@@ -40,6 +41,14 @@ export function ProfileEditScreen({ model, avatar, onBack, onHome, onCategories,
   });
   const errors = model.errors();
   const saving = state.busy || image.busy;
+  function toggleCatalog(kind: "schools" | "areas") {
+    if (openCatalog === kind) {
+      setOpenCatalog(null);
+      return;
+    }
+    setOpenCatalog(kind);
+    void model.loadCatalog(kind);
+  }
   return <SafeAreaView style={styles.safe} edges={["top", "left", "right", "bottom"]}>
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : "height"}>
       <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
@@ -82,7 +91,7 @@ export function ProfileEditScreen({ model, avatar, onBack, onHome, onCategories,
           {state.status === "loading" || state.status === "idle" ? <View style={styles.messageCard}><Text style={styles.helper}>Đang tải hồ sơ…</Text></View>
             : state.status === "error" ? <View style={styles.messageCard}>
               <Text style={styles.errorText}>{state.message}</Text>
-              <AuthButton label="Thử lại" onPress={() => { void model.load().then(() => model.loadCatalog()); }} />
+              <AuthButton label="Thử lại" onPress={() => { void model.load(); }} />
             </View> : <>
               <View style={styles.formCard}>
                 <AuthField label="Tên hiển thị" value={state.draft.displayName} error={errors.displayName} editable={!state.busy} returnKeyType="next"
@@ -92,7 +101,9 @@ export function ProfileEditScreen({ model, avatar, onBack, onHome, onCategories,
               </View>
               {([["schools", "declaredSchoolId", "Trường (tự khai)"], ["areas", "areaId", "Khu vực"]] as const).map(([list, field, label]) => {
                 const selected = state.draft[field];
-                const selectedName = selected === null ? "Chưa chọn" : state[list].find(item => item.id === selected)?.name
+                const catalog = state.catalogs[list];
+                const isOpen = openCatalog === list;
+                const selectedName = selected === null ? "Chưa chọn" : catalog.items.find(item => item.id === selected)?.name
                   ?? (field === "declaredSchoolId" ? state.original?.declaredSchool?.name : state.original?.area?.name) ?? "Chưa chọn";
                 return <View key={field} style={styles.formCard}>
                   <View style={styles.selectHeader}>
@@ -100,27 +111,42 @@ export function ProfileEditScreen({ model, avatar, onBack, onHome, onCategories,
                       <Text style={styles.fieldLabel}>{label}</Text>
                       <Text style={styles.helper}>Thông tin do bạn tự chọn, không phải thông tin đã xác thực.</Text>
                     </View>
-                    <Text style={styles.selectedValue}>{selectedName}</Text>
+                    <Pressable accessibilityRole="button" accessibilityState={{ expanded: isOpen, disabled: state.busy }}
+                      disabled={state.busy} onPress={() => toggleCatalog(list)}
+                      style={({ pressed }) => [styles.selectButton, isOpen && styles.selectButtonOpen, pressed && styles.pressed]}>
+                      <Text style={styles.selectedValue}>{selectedName}</Text>
+                      <Text style={styles.selectChevron}>{isOpen ? "⌃" : "⌄"}</Text>
+                    </Pressable>
                   </View>
-                  {!state[list].length && <Text style={styles.emptyCatalog}>Danh mục lựa chọn chưa có dữ liệu. Bạn vẫn có thể lưu các thông tin khác.</Text>}
-                  {state[list].map((item, index) => {
-                    const active = selected === item.id;
-                    return <Pressable key={item.id} accessibilityRole="radio" accessibilityState={{ selected: active, disabled: state.busy }}
-                      disabled={state.busy} onPress={() => model.change(field, item.id)}
-                      style={({ pressed }) => [styles.option, index > 0 && styles.optionDivider, active && styles.optionActive, pressed && styles.pressed]}>
-                      <View style={[styles.radio, active && styles.radioActive]}>{active && <View style={styles.radioDot} />}</View>
-                      <Text style={[styles.optionText, active && styles.optionTextActive]}>{item.name}</Text>
-                    </Pressable>;
-                  })}
-                  {!!selected && <Pressable accessibilityRole="button" disabled={state.busy} onPress={() => model.change(field, null)} style={styles.clearSelection}>
-                    <Text style={styles.clearSelectionText}>Bỏ chọn {label.toLowerCase()}</Text>
-                  </Pressable>}
+                  {isOpen && <View style={styles.dropdown} accessibilityRole="radiogroup">
+                    {catalog.status === "loading" && <View style={styles.catalogFeedback}>
+                      <ActivityIndicator size="small" color="#B64800" />
+                      <Text style={styles.helper}>Đang tải danh sách…</Text>
+                    </View>}
+                    {catalog.status === "error" && <View style={styles.catalogFeedback}>
+                      <Text style={styles.errorText}>Chưa tải được danh sách. Kiểm tra kết nối rồi thử lại.</Text>
+                      <Pressable accessibilityRole="button" onPress={() => { void model.loadCatalog(list); }} style={styles.retryCatalog}>
+                        <Text style={styles.clearSelectionText}>Thử lại</Text>
+                      </Pressable>
+                    </View>}
+                    {catalog.status === "ready" && catalog.items.length === 0 && <Text style={styles.emptyCatalog}>
+                      {list === "schools" ? "Danh mục trường hiện chưa có dữ liệu." : "Danh mục khu vực hiện chưa có dữ liệu."}
+                    </Text>}
+                    {catalog.items.map((item, index) => {
+                      const active = selected === item.id;
+                      return <Pressable key={item.id} accessibilityRole="radio" accessibilityState={{ selected: active, disabled: state.busy }}
+                        disabled={state.busy} onPress={() => { model.change(field, item.id); setOpenCatalog(null); }}
+                        style={({ pressed }) => [styles.option, index > 0 && styles.optionDivider, active && styles.optionActive, pressed && styles.pressed]}>
+                        <View style={[styles.radio, active && styles.radioActive]}>{active && <View style={styles.radioDot} />}</View>
+                        <Text style={[styles.optionText, active && styles.optionTextActive]}>{item.name}</Text>
+                      </Pressable>;
+                    })}
+                    {!!selected && <Pressable accessibilityRole="button" disabled={state.busy} onPress={() => { model.change(field, null); setOpenCatalog(null); }} style={styles.clearSelection}>
+                      <Text style={styles.clearSelectionText}>Bỏ chọn {label.toLowerCase()}</Text>
+                    </Pressable>}
+                  </View>}
                 </View>;
               })}
-              {!!state.catalogError && <View style={styles.noticeCard}>
-                <Text style={styles.noticeText}>Chưa tải được danh mục trường/khu vực. Bạn vẫn có thể sửa tên và giới thiệu.</Text>
-                <AuthButton label="Thử tải lại danh mục" disabled={state.busy} onPress={() => { void model.loadCatalog(); }} />
-              </View>}
               <View style={styles.privacyCard}>
                 <View style={styles.privacyIcon}><HomeIcon name="book" color="#8E3906" size={17} /></View>
                 <Text style={styles.privacyText}>Trường và khu vực là thông tin tự khai. Chỉ nhãn xác thực email trường mới thể hiện quyền truy cập email đã được xác nhận.</Text>
@@ -165,7 +191,13 @@ const styles = StyleSheet.create({
   formCard: { padding: 14, gap: 16, backgroundColor: "#FFFFFF", borderRadius: 14 },
   selectHeader: { gap: 12 },
   selectCopy: { gap: 3 },
-  selectedValue: { minHeight: 46, paddingHorizontal: 12, paddingVertical: 11, borderWidth: 1, borderColor: "#D8D8D8", borderRadius: 10, color: "#363636", fontSize: 14 },
+  selectButton: { minHeight: 48, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 12, borderWidth: 1, borderColor: "#D8D8D8", borderRadius: 10, backgroundColor: "#FFFFFF" },
+  selectButtonOpen: { borderColor: "#B64800" },
+  selectedValue: { flex: 1, color: "#363636", fontSize: 14 },
+  selectChevron: { color: "#646464", fontSize: 17 },
+  dropdown: { overflow: "hidden", borderWidth: 1, borderColor: "#E5E5E5", borderRadius: 10, paddingHorizontal: 10, backgroundColor: "#FFFFFF" },
+  catalogFeedback: { gap: 8, paddingVertical: 12 },
+  retryCatalog: { alignSelf: "flex-start", minHeight: 42, justifyContent: "center", paddingHorizontal: 4 },
   emptyCatalog: { padding: 11, color: "#616161", fontSize: 12, lineHeight: 18, backgroundColor: "#F7F7F7", borderRadius: 9 },
   option: { minHeight: 48, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 4, borderRadius: 8 },
   optionDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: "#E5E5E5" },

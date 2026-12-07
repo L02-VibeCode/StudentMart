@@ -285,6 +285,89 @@ paths:
           $ref: '#/components/responses/LookupList'
         default:
           $ref: '#/components/responses/ServerError'
+  /admin/catalog/schools:
+    post:
+      operationId: createSchool
+      tags: [Catalog]
+      summary: Create a school lookup entry (ADMIN only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SchoolCreateRequest'
+      responses:
+        '201':
+          $ref: '#/components/responses/SchoolItem'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/CatalogConflict'
+        default:
+          $ref: '#/components/responses/ServerError'
+  /admin/catalog/schools/{schoolId}:
+    parameters:
+      - name: schoolId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    patch:
+      operationId: updateSchool
+      tags: [Catalog]
+      summary: Update a school lookup entry (ADMIN only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SchoolUpdateRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/SchoolItem'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: NOT_FOUND; school entry does not exist.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          $ref: '#/components/responses/CatalogConflict'
+        default:
+          $ref: '#/components/responses/ServerError'
+    delete:
+      operationId: deleteSchool
+      tags: [Catalog]
+      summary: Delete an unused school lookup entry (ADMIN only)
+      description: Returns CATALOG_IN_USE and leaves the entry unchanged while an account references it.
+      responses:
+        '204':
+          description: School entry deleted.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: NOT_FOUND; school entry does not exist.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          $ref: '#/components/responses/CatalogConflict'
+        default:
+          $ref: '#/components/responses/ServerError'
 components:
   securitySchemes:
     bearerSession:
@@ -328,6 +411,12 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/ErrorEnvelope'
+    CatalogConflict:
+      description: CATALOG_CODE_TAKEN for duplicate school codes; CATALOG_IN_USE when a school is referenced by an account.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
     RateLimited:
       description: RATE_LIMITED; client must wait at least Retry-After seconds.
       headers:
@@ -359,6 +448,17 @@ components:
                 type: array
                 items:
                   $ref: '#/components/schemas/LookupItem'
+    SchoolItem:
+      description: A created or updated school lookup entry.
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [item]
+            properties:
+              item:
+                $ref: '#/components/schemas/LookupItem'
   schemas:
     Email:
       type: string
@@ -420,6 +520,31 @@ components:
           maxLength: 500
           nullable: true
           description: Trim; empty string is persisted/returned as null. Omission leaves unchanged.
+    SchoolCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [code, name]
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 100
+          pattern: '^[A-Za-z0-9][A-Za-z0-9_-]*$'
+          description: Trimmed and normalized to uppercase; must be unique.
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: Trimmed Vietnamese display name.
+    SchoolUpdateRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        code:
+          $ref: '#/components/schemas/SchoolCreateRequest/properties/code'
+        name:
+          $ref: '#/components/schemas/SchoolCreateRequest/properties/name'
     LookupItem:
       type: object
       additionalProperties: false
@@ -596,7 +721,7 @@ components:
           properties:
             code:
               type: string
-              enum: [VALIDATION_ERROR, EMAIL_ALREADY_EXISTS, INVALID_CREDENTIALS, UNAUTHENTICATED, SESSION_EXPIRED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, PAYLOAD_TOO_LARGE, UNSUPPORTED_MEDIA_TYPE, SERVICE_UNAVAILABLE, INTERNAL_ERROR]
+              enum: [VALIDATION_ERROR, EMAIL_ALREADY_EXISTS, INVALID_CREDENTIALS, UNAUTHENTICATED, SESSION_EXPIRED, FORBIDDEN, NOT_FOUND, CATALOG_CODE_TAKEN, CATALOG_IN_USE, RATE_LIMITED, PAYLOAD_TOO_LARGE, UNSUPPORTED_MEDIA_TYPE, SERVICE_UNAVAILABLE, INTERNAL_ERROR]
             message:
               type: string
               minLength: 1
