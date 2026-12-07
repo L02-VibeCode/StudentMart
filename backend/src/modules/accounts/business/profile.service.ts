@@ -1,14 +1,56 @@
-import { DataSource } from "typeorm";
+import { DataSource, QueryFailedError } from "typeorm";
 import { ZodError } from "zod";
 import { Account } from "./account.entity";
 import { School, Area } from "./catalog.entity";
 import { privateAccountDto } from "./account-projection";
 export type UpdateProfileInput = { displayName?: string; bio?: string | null; declaredSchoolId?: string | null; areaId?: string | null };
+export type SchoolCatalogInput = Pick<School, "code" | "name">;
+export type SchoolCatalogUpdate = Partial<SchoolCatalogInput>;
 import { AuthError } from "../../auth/business/auth-errors";
+
+function isSchoolCodeConflict(error: unknown): boolean {
+  return error instanceof QueryFailedError
+    && error.driverError.code === "23505"
+    && error.driverError.constraint === "UQ_6cf8f22b5638a54a216e1c6ab5f";
+}
+
 export class ProfileService {
   constructor(private readonly source: DataSource) {}
   catalog(kind: "schools" | "areas") {
     return this.source.getRepository(kind === "schools" ? School : Area).find({ order: { name: "ASC", id: "ASC" } });
+  }
+  async createSchool(input: SchoolCatalogInput) {
+    try {
+      const schools = this.source.getRepository(School);
+      return await schools.save(schools.create(input));
+    } catch (error) {
+      if (isSchoolCodeConflict(error)) throw new AuthError(409, "CATALOG_CODE_TAKEN");
+      throw error;
+    }
+  }
+  async updateSchool(id: string, input: SchoolCatalogUpdate) {
+    try {
+      return await this.source.transaction(async manager => {
+        const schools = manager.getRepository(School);
+        const school = await schools.findOne({ where: { id }, lock: { mode: "pessimistic_write" } });
+        if (!school) throw new AuthError(404, "NOT_FOUND");
+        schools.merge(school, input);
+        return schools.save(school);
+      });
+    } catch (error) {
+      if (isSchoolCodeConflict(error)) throw new AuthError(409, "CATALOG_CODE_TAKEN");
+      throw error;
+    }
+  }
+  async deleteSchool(id: string): Promise<void> {
+    await this.source.transaction(async manager => {
+      const schools = manager.getRepository(School);
+      const school = await schools.findOne({ where: { id }, lock: { mode: "pessimistic_write" } });
+      if (!school) throw new AuthError(404, "NOT_FOUND");
+      const references = await manager.getRepository(Account).countBy({ declaredSchoolId: id });
+      if (references > 0) throw new AuthError(409, "CATALOG_IN_USE");
+      await schools.remove(school);
+    });
   }
   async update(accountId: string, input: UpdateProfileInput) {
     return this.source.transaction(async manager => {

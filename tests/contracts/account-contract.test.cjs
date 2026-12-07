@@ -73,14 +73,15 @@ test('operation ids are unique and security is explicit', () => {
   const operationIds = [];
   assert.deepEqual(document.security, [{ bearerSession: [] }]);
   for (const methods of Object.values(document.paths)) {
-    for (const operation of Object.values(methods)) {
+    for (const [method, operation] of Object.entries(methods)) {
+      if (!['get', 'post', 'put', 'patch', 'delete'].includes(method)) continue;
       operationIds.push(operation.operationId);
       if (publicOperations.has(operation.operationId)) assert.deepEqual(operation.security, []);
       else assert.equal(operation.security, undefined);
     }
   }
-  assert.equal(operationIds.length, 10);
-  assert.equal(new Set(operationIds).size, 10);
+  assert.equal(operationIds.length, 13);
+  assert.equal(new Set(operationIds).size, 13);
 });
 
 test('private projections explicitly disable HTTP caching', () => {

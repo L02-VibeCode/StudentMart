@@ -25,6 +25,37 @@ it("validation counts unicode codepoints and nullable clear patches preserve whi
   expect(profileErrors({ ...draftFrom(original), bio: "😀".repeat(501) }).bio).toBeTruthy();
   expect(profilePatch({ ...draftFrom(original), bio: " ", areaId: null }, original)).toEqual({ bio: null, areaId: null });
 });
+it("loads school and area catalogs only when requested and keeps previous items after a failed refresh", async () => {
+  const { model, repo } = await setup();
+  expect(repo.catalog).not.toHaveBeenCalled();
+  const schools = [{ id: account().id, name: "Trường thử nghiệm" }];
+  repo.catalog.mockResolvedValueOnce(schools);
+  const loading = model.loadCatalog("schools");
+  expect(model.getSnapshot().catalogs.schools.status).toBe("loading");
+  await loading;
+  expect(repo.catalog).toHaveBeenCalledWith("schools");
+  expect(model.getSnapshot().catalogs.schools).toEqual({ status: "ready", items: schools });
+
+  repo.catalog.mockRejectedValueOnce(new Error("offline"));
+  await model.loadCatalog("schools");
+  expect(model.getSnapshot().catalogs.schools).toEqual({ status: "error", items: schools });
+  repo.catalog.mockResolvedValueOnce([]);
+  await model.loadCatalog("schools");
+  expect(model.getSnapshot().catalogs.schools).toEqual({ status: "ready", items: [] });
+  expect(repo.catalog).toHaveBeenCalledTimes(3);
+  model.dispose();
+});
+it("does not restore catalog results after the authenticated account changes", async () => {
+  const { model, auth, repo } = await setup();
+  const result = deferred<{ id: string; name: string }[]>();
+  repo.catalog.mockReturnValueOnce(result.promise);
+  const loading = model.loadCatalog("areas");
+  await auth.endSession();
+  result.resolve([{ id: account().id, name: "Private stale area" }]);
+  await loading;
+  expect(model.getSnapshot().catalogs.areas).toEqual({ status: "idle", items: [] });
+  model.dispose();
+});
 it("foreground identity revalidation preserves same-account unsaved input", async () => {
   const { model, auth } = await setup(); model.change("bio", "Keep this draft");
   await auth.runPrivate(async () => undefined);
