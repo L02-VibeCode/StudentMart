@@ -19,10 +19,17 @@ it("serves real Vietnamese catalogs to guests and accepts their IDs for a persis
   try {
     const categoriesResponse = await app.inject({ method: "GET", url: "/api/v1/catalog/listing-categories" });
     const areasResponse = await app.inject({ method: "GET", url: "/api/v1/catalog/areas" });
+    const schoolsResponse = await app.inject({ method: "GET", url: "/api/v1/catalog/schools" });
     expect(categoriesResponse.statusCode).toBe(200); expect(areasResponse.statusCode).toBe(200);
+    expect(schoolsResponse.statusCode).toBe(200);
     const categories = categoriesResponse.json().items as { id: string; code: string; name: string }[];
     const areas = areasResponse.json().items as { id: string; code: string; name: string }[];
+    const schools = schoolsResponse.json().items as { id: string; code: string; name: string }[];
     expect(categories.length).toBeGreaterThanOrEqual(16); expect(areas.length).toBeGreaterThanOrEqual(10);
+    expect(schools.length).toBeGreaterThanOrEqual(8);
+    for (const code of ["HCMUT", "HCMUS", "HCMUSSH", "IU", "UIT", "UEL", "UHS", "HCMUAF"]) {
+      expect(schools.some(school => school.code === code)).toBe(true);
+    }
     for (const items of [categories, areas]) {
       expect(new Set(items.map(item => item.code)).size).toBe(items.length);
       for (const item of items) expect(Object.keys(item).sort()).toEqual(["code", "id", "name"]);
