@@ -29,6 +29,7 @@ import { createAvatarModel } from "./src/features/profile/business/avatar-model"
 import { createNativeAvatarRepository } from "./src/features/profile/data/native-avatar-repository";
 import { pickAvatar } from "./src/features/profile/data/native-image-picker";
 import { ProfileEditScreen } from "./src/features/profile/presentation/profile-edit-screen";
+import { SchoolVerificationScreen } from "./src/features/profile/presentation/school-verification-screen";
 import { createProfileEditModel } from "./src/features/profile/business/profile-edit-model";
 import { createProfileEditRepository } from "./src/features/profile/data/profile-edit-repository";
 import { StatusBar } from "expo-status-bar";
@@ -135,18 +136,24 @@ export default function App() {
     screen = <AuthLayout title="Đang xác nhận quyền truy cập" subtitle="Kiểm tra lại phiên và ngữ cảnh trước khi tiếp tục."><ActivityIndicator /><AuthButton label="Hủy, quay lại" onPress={navigation.cancelLogin} /></AuthLayout>;
   } else if (route.name === "profile" && state.status === "authenticated" && state.account) {
     screen = <AccountScreen key={state.account.id} model={profile} onBrowse={navigation.browse}
-      onMyListings={()=>{void navigation.request({action:"openMyListings"});}} onListingMedia={navigation.listingMedia} onEdit={() => navigation.profileDestination("edit")} onVerify={() => navigation.profileDestination("verification")}
+      onCategories={navigation.categories} onCreate={()=>{void navigation.request({action:"createListing"});}}
+      onProfile={()=>{void navigation.request({action:"openPrivateProfile"});}}
+      onMyListings={()=>{void navigation.request({action:"openMyListings"});}} onEdit={() => navigation.profileDestination("edit")} onVerify={() => navigation.profileDestination("verification")}
       onEndSession={async () => { navigation.resetForLogout(); await auth.endSession(); }} />;
   } else if (route.name === "listing-media" && state.status === "authenticated") {
     screen = <AuthLayout title="Chuẩn bị ảnh tin đăng" subtitle="Ảnh tải lên được giữ tối đa 24 giờ khi chưa gắn tin. Chức năng đăng tin đang được triển khai riêng; đây chưa phải tin đã đăng."><ListingMediaPicker model={listingMedia} /><AuthButton label="Quay về hồ sơ" onPress={() => { void navigation.request({ action: "openPrivateProfile" }); }} /></AuthLayout>;
   } else if (route.name === "profile-edit" && state.status === "authenticated") {
-    screen = <ProfileEditScreen key={state.account?.id} model={profileEdit} avatar={avatar} onBack={() => { void navigation.request({ action: "openPrivateProfile" }); }} />;
+    screen = <ProfileEditScreen key={state.account?.id} model={profileEdit} avatar={avatar}
+      onBack={() => { void navigation.request({ action: "openPrivateProfile" }); }}
+      onHome={navigation.browse} onCategories={navigation.categories}
+      onCreate={()=>{void navigation.request({action:"createListing"});}}
+      onProfile={()=>{void navigation.request({action:"openPrivateProfile"});}} />;
   } else if (["profile-verification"].includes(route.name) && state.status === "authenticated" && state.account) {
-    screen = <AuthLayout title={route.name === "profile-edit" ? "Chỉnh sửa hồ sơ" : "Xác thực email trường"}
-      subtitle={route.name === "profile-edit" ? "Chức năng chỉnh sửa hồ sơ chưa sẵn sàng. Thông tin hiện tại của bạn vẫn được giữ nguyên."
-        : "Xác thực email trường là tùy chọn và chưa sẵn sàng trên phiên bản này. Bạn vẫn có thể dùng các chức năng được phép khi chưa xác thực."}>
-      <AuthButton label="Quay về hồ sơ" onPress={() => { void navigation.request({ action: "openPrivateProfile" }); }} />
-    </AuthLayout>;
+    screen = <SchoolVerificationScreen verified={state.account.schoolVerification.status === "VERIFIED"}
+      onBack={() => { void navigation.request({ action: "openPrivateProfile" }); }}
+      onHome={navigation.browse} onCategories={navigation.categories}
+      onCreate={()=>{void navigation.request({action:"createListing"});}}
+      onProfile={()=>{void navigation.request({action:"openPrivateProfile"});}} />;
   } else if (route.name === "compose" && state.status === "authenticated") {
     screen = <ListingComposeScreen model={listingCreate} media={listingMedia} draftBinding={createDraft} onBack={navigation.browse} onCreated={navigation.ownListing} />;
   } else if (route.name === "own-listing" && state.status === "authenticated") {
