@@ -1,5 +1,12 @@
 import { HomeScreen } from "./src/features/listings/presentation/home-screen";
-import { HomeSearchHandoffScreen } from "./src/features/listings/presentation/home-search-handoff-screen";
+import { SearchScreen } from "./src/features/listings/presentation/search-screen";
+import { FilterScreen } from "./src/features/listings/presentation/filter-screen";
+import { createSearchModel } from "./src/features/listings/business/search-model";
+import { createSearchRepository } from "./src/features/listings/data/search-repository";
+import type { HomeSearchIntent } from "./src/features/listings/business/home-model";
+import { ListingDetailScreen } from "./src/features/listings/presentation/listing-detail-screen";
+import { createListingDetailModel } from "./src/features/listings/business/listing-detail-model";
+import { createListingDetailRepository } from "./src/features/listings/data/listing-detail-repository";
 import { createHomeModel } from "./src/features/listings/business/home-model";
 import { createHomeRepository } from "./src/features/listings/data/home-repository";
 import { createNativeListingDraftStore } from "./src/features/listings/data/native-listing-draft-store";
@@ -40,13 +47,15 @@ import { AuthRecoveryScreen } from "./src/features/auth/presentation/auth-recove
 import { AuthButton, AuthLayout } from "./src/features/auth/presentation/auth-components";
 import { createSessionNavigation } from "./src/navigation/session-navigation";
 import { unavailableListings } from "./src/features/listings/business/listing-gateway";
-import { ListingScreen } from "./src/features/listings/presentation/listing-screens";
+
 import type { LoginInput } from "./src/features/auth/business/auth";
 import { createAccountLogoutResources } from "./src/features/auth/business/account-logout-resources";
 import { createProfileRepository } from "./src/features/profile/data/profile-repository";
 import { createProfileModel } from "./src/features/profile/business/profile-model";
 
 const home = createHomeModel(createHomeRepository(API_URL));
+const search = createSearchModel(createSearchRepository(API_URL));
+const detail = createListingDetailModel(createListingDetailRepository());
 const register = createRegistrationApi(API_URL);
 // Future account-scoped cache/chat/push adapters register here; public data stays outside this registry.
 const accountResources = createAccountLogoutResources();
@@ -54,6 +63,7 @@ const auth = createAuthCoordinator(createAuthApi(API_URL), credentialStore, Date
 const listingCreateRepository = createListingCreateRepository(API_URL, auth);
 // The session is checked by runPrivate; catalog availability is real, not a fake create success.
 const navigation = createSessionNavigation(auth, { ...unavailableListings, async checkCreate() { await listingCreateRepository.catalog(); } });
+function openSearch(intent:HomeSearchIntent) {search.open(intent);navigation.openHomeSearch(intent);}
 const avatar = createAvatarModel(createNativeAvatarRepository(API_URL, auth), auth, pickAvatar);
 const profileEdit = createProfileEditModel(createProfileEditRepository(API_URL, auth), auth);
 const listingMedia = createListingMediaModel(createNativeListingMediaRepository(API_URL, auth), auth, pickListingImages);
@@ -110,6 +120,8 @@ export default function App() {
       if (["login", "register"].includes(route)) { void cancelLogin(); return true; }
       if (route === "profile-edit" || route === "compose" || route === "listing-edit") return true;
       if (["profile-verification"].includes(route)) { void navigation.request({ action: "openPrivateProfile" }); return true; }
+      if (route === "search-filter") { navigation.closeFilters(); return true; }
+      if (route === "listing") { navigation.backFromListing(); return true; }
       if (route !== "browse") { navigation.browse(); return true; }
       return false;
     });
@@ -148,11 +160,13 @@ export default function App() {
   } else if (route.name === "login") {
     screen = <LoginScreen key={`${route.email}:${route.created}`} email={route.email} created={route.created} login={login} notice={nav.message || state.message} onRegister={navigation.register} onCancel={() => { void cancelLogin(); }} />;
   } else if(route.name === "home-search") {
-    screen=<HomeSearchHandoffScreen intent={route.search} onBack={navigation.browse}/>;
+    screen=<SearchScreen model={search} onBack={navigation.browse} onFilter={navigation.openFilters} onListing={navigation.openListing} onHome={navigation.browse} onCategories={navigation.categories} onCreate={()=>{void navigation.request({action:"createListing"});}} onProfile={()=>{void navigation.request({action:"openPrivateProfile"});}}/>;
+  } else if(route.name === "search-filter") {
+    screen=<FilterScreen model={search} onBack={navigation.closeFilters} onApply={filters=>{search.applyFilters(filters);navigation.closeFilters();}}/>;
   } else if (route.name === "listing") {
-    screen = <ListingScreen key={route.listingId} id={route.listingId} gateway={unavailableListings} onContact={() => { void navigation.request({ action: "contactListing", listingId: route.listingId }); }} onBrowse={navigation.browse} contactReady={route.contactReady} message={nav.message} />;
+    screen = <ListingDetailScreen id={route.listingId} model={detail} viewerId={state.status==="authenticated"?state.account?.id??null:null} onBack={navigation.backFromListing} onManage={navigation.ownListing} onContact={id=>{void navigation.request({action:"contactListing",listingId:id});}} message={nav.message}/>;
   } else {
-    screen = <HomeScreen model={home} onSearch={navigation.openHomeSearch} onListing={navigation.openListing} onCreate={() => { void navigation.request({ action: "createListing" }); }} onProfile={() => { void navigation.request({ action: "openPrivateProfile" }); }} message={nav.message || state.message} />;
+    screen = <HomeScreen model={home} showCategories={route.name==="browse"&&route.categories} onSearch={openSearch} onListing={navigation.openListing} onCreate={() => { void navigation.request({ action: "createListing" }); }} onProfile={() => { void navigation.request({ action: "openPrivateProfile" }); }} message={nav.message || state.message} />;
   }
   return <SafeAreaProvider>
     <StatusBar style="dark" />
