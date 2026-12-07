@@ -1,12 +1,12 @@
 import { Alert, Pressable, StyleSheet, Text, View } from "react-native";
 import { HomeIcon, type HomeIconName } from "./home-icon";
-export function BottomNavigation({ active = "home", onHome, onCategories, onCreate, onProfile }: { active?: "home" | "categories"; onHome(): void; onCategories(): void; onCreate(): void; onProfile(): void }) {
+export function BottomNavigation({ active = "home", onHome, onCategories, onCreate, onProfile }: { active?: "home" | "categories" | "profile"; onHome(): void; onCategories(): void; onCreate(): void; onProfile(): void }) {
   return <View style={styles.bar} accessibilityRole="tablist">
     <Item label="Trang chủ" icon="home" active={active === "home"} onPress={onHome} />
     <Item label="Danh mục" icon="grid" active={active === "categories"} onPress={onCategories} />
     <Item label="Đăng tin" icon="plus" featured onPress={onCreate} />
     <Item label="Tin nhắn" icon="chat" onPress={() => Alert.alert("Tin nhắn chưa sẵn sàng", "Hộp thư sẽ được bổ sung khi chức năng hội thoại sẵn sàng.")} />
-    <Item label="Cá nhân" icon="person" onPress={onProfile} />
+    <Item label="Cá nhân" icon="person" active={active === "profile"} onPress={onProfile} />
   </View>;
 }
 function Item({ label, icon, active = false, featured = false, onPress }: { label: string; icon: HomeIconName; active?: boolean; featured?: boolean; onPress(): void }) {
