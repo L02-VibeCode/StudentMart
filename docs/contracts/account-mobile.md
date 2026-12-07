@@ -60,9 +60,9 @@ Register chỉ gửi `{ email, password, displayName }`; không gửi role, veri
 
 Avatar dùng `PUT /accounts/me/avatar`, multipart field `file`, tối đa 5 MiB (5,242,880 byte), JPEG/PNG/WebP. Client kiểm tra để phản hồi sớm nhưng server kiểm tra nội dung thật, loại và size. `DELETE /accounts/me/avatar` trả 204 rồi mobile lấy lại hồ sơ. Không tự cập nhật avatar trong cache như đã thành công trước phản hồi; hủy picker hoặc upload lỗi giữ avatar đang có. Nguồn ảnh chỉ từ thư viện trong phạm vi TASK-16.08.
 
-Trường/khu vực lấy từ `GET /catalog/schools` và `GET /catalog/areas`, mỗi response `{ items: LookupItem[] }`, không paging trong v1, sắp theo `name` rồi `id`. Dữ liệu do TASK-15 chốt; không tạo danh sách giả để nghiệm thu. Khi lookup chưa có hoặc lỗi, giữ lựa chọn hiện tại, cho thử lại và ghi rõ phụ thuộc chưa tích hợp.
+Trường/khu vực lấy từ `GET /catalog/schools` và `GET /catalog/areas`, mỗi response `{ items: LookupItem[] }`, không paging trong v1, sắp theo `name` rồi `id`. Mobile chỉ gọi endpoint tương ứng khi mở dropdown; khi lookup lỗi, giữ lựa chọn hiện tại và cho thử lại.
 
-TASK-15 [#16](https://github.com/L02-VibeCode/StudentMart/issues/16) hiện chỉ có tiêu chí, chưa cung cấp dataset/ID/seed và bằng chứng duyệt nguồn. Trạng thái CLOSED của issue không chứng minh đã có dữ liệu lookup. Đây là phụ thuộc còn mở cho triển khai, không được thay bằng danh sách trường/khu vực tự đặt.
+Danh sách Trường hiện được seed bằng migration [1796609879412-SeedLocalUniversityCatalog.ts](../../backend/src/shared/database/migrations/1796609879412-SeedLocalUniversityCatalog.ts): 7 trường ĐHQG-HCM có cơ sở tại khu đô thị và Trường Đại học Nông Lâm TP.HCM ở khu Linh Trung–Dĩ An. Nguồn chính thức: [ĐHQG-HCM](https://vnuhcm.edu.vn/ve-dhqg-hcm?t=gioi-thieu), [Khu đô thị ĐHQG-HCM](https://vnuhcm.edu.vn/khu-do-thi), [Trường Đại học Khoa học Sức khỏe](https://tuyensinh.vnuhcm.edu.vn/index.php?route=catalog/gioithieu&tid=9), [Trường Đại học Nông Lâm TP.HCM](https://ts.hcmuaf.edu.vn/vn/tin-tuc/gioi-thieu-ve-truong-dai-hoc-nong-lam-tp-ho-chi-minh-60056). Trường Đại học An Giang không được thêm vì ngoài khu vực phục vụ. Danh mục trường là thông tin khai báo hồ sơ, không chứng minh xác thực email trường; thay đổi danh mục cần migration tiến về phía trước.
 
 ## 4. Ma trận màn hình, API và quyền
 
@@ -76,7 +76,7 @@ Các đường dẫn trong bảng đều nằm dưới `/api/v1`. Tên màn hìn
 | Đăng xuất | `POST /auth/logout` | Bearer đúng format, token 43 ký tự base64url; 204 cho phiên active/unknown/revoked/expired; thiếu hoặc sai format header/token là 401 | 16.05 |
 | Cá nhân | `GET /accounts/me` | Chủ phiên; loading/error/retry, không cho client chọn account khác | 16.06 |
 | Chỉnh sửa hồ sơ | `PATCH /accounts/me` | Chủ phiên; 200 `{ account: PrivateAccount }`, cập nhật cache từ response đã xác nhận | 16.07 |
-| Chọn trường/khu vực | `GET /catalog/schools`, `GET /catalog/areas` | Public; 200 `{ items }` từ nguồn TASK-15 | 16.01, 16.07 |
+| Chọn trường/khu vực | `GET /catalog/schools`, `GET /catalog/areas` | Public; 200 `{ items }` từ danh mục đã seed | 16.01, 16.07 |
 | Thay avatar | `PUT /accounts/me/avatar` | Chủ phiên; 200 `{ account: PrivateAccount }` | 16.08 |
 | Xóa avatar | `DELETE /accounts/me/avatar` | Chủ phiên; 204, trở về avatar mặc định sau xác nhận và nạp lại profile | 16.08 |
 | Hồ sơ chủ tin | `GET /accounts/{accountId}` | Public; 200 `{ account: PublicAccount }`, không có nút sửa hồ sơ người khác | 16.09 |
