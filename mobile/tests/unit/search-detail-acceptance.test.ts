@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { createSearchModel, emptySearchFilters, filterFields, validateFilterFields, type SearchCatalog, type SearchPage, type SearchRepository } from "../../src/features/listings/business/search-model";
-import { HomeUnavailableError, type PublicListingCard } from "../../src/features/listings/business/home-model";
+import type { PublicListingCard } from "../../src/features/listings/business/home-model";
 import { createSearchRepository } from "../../src/features/listings/data/search-repository";
 import { deferred } from "../support/auth-fixtures";
 const id=(n:number)=>`00000000-0000-4000-8000-${String(n).padStart(12,"0")}`;
@@ -26,10 +26,19 @@ it("QA filter validation distinguishes null, zero, unsafe integers, stale IDs an
  expect(validateFilterFields({...base,min:"200",max:"100"},catalog).errors.max).toBeTruthy();expect(validateFilterFields({...base,categoryId:id(9)},catalog).errors.categoryId).toBeTruthy();expect(validateFilterFields({...base,areaId:id(9)},catalog).errors.areaId).toBeTruthy();
  expect(validateFilterFields({...base,type:"EXCHANGE",min:"bad",max:"-1"},catalog).filters).toMatchObject({type:"EXCHANGE",min:null,max:null});
 });
-it("QA catalog repository only requests existing catalogs and does not guess public search HTTP routes",async()=>{
- const request=vi.fn(async (input: RequestInfo | URL)=>new Response(JSON.stringify({items:String(input).endsWith("/areas")?catalog.areas:catalog.categories}),{status:200}));const repo=createSearchRepository("http://api.invalid/",request as typeof fetch);
- expect(await repo.catalog()).toEqual(catalog);await expect(repo.search({query:"Java",filters:emptySearchFilters()},null)).rejects.toBeInstanceOf(HomeUnavailableError);
- expect(request.mock.calls.map(([url])=>url).sort()).toEqual(["http://api.invalid/api/v1/catalog/areas","http://api.invalid/api/v1/catalog/listing-categories"].sort());
+it("QA catalog repository loads real catalogs and keyword search uses the public listing endpoint",async()=>{
+ const request=vi.fn(async (input: RequestInfo | URL)=>{
+  const url=String(input);
+  if(url.includes("/catalog/areas"))return new Response(JSON.stringify({items:catalog.areas}),{status:200});
+  if(url.includes("/catalog/listing-categories"))return new Response(JSON.stringify({items:catalog.categories}),{status:200});
+  if(url.includes("/listings?"))return new Response(JSON.stringify({items:[],nextCursor:null}),{status:200});
+  return new Response(JSON.stringify({error:{code:"NOT_FOUND",message:"x",requestId:"r"}}),{status:404});
+ });const repo=createSearchRepository("http://api.invalid/",request as typeof fetch);
+ expect(await repo.catalog()).toEqual(catalog);
+ await repo.search({query:"Java",filters:emptySearchFilters()},null);
+ expect(request.mock.calls.at(-1)?.[0]).toBe("http://api.invalid/api/v1/listings?limit=20&q=Java");
+ await repo.search({query:"",filters:emptySearchFilters()},"next");
+ expect(request.mock.calls.at(-1)?.[0]).toBe("http://api.invalid/api/v1/listings?limit=20&cursor=next");
 });
 it("QA search preserves loaded results on page failure and retries only the cursor page",async()=>{
  const {model,search}=fixture();search.mockResolvedValueOnce({items:[card(1)],nextCursor:"next"});model.open({query:"Java",type:"SELL"});await vi.waitFor(()=>expect(model.getSnapshot().status).toBe("ready"));
