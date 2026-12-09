@@ -1,10 +1,10 @@
 # T01 — Chốt API Contract và Backlog
 
 > **Dự án:** StudentMart  
-> **Ngày rà soát:** 08/12/2026  
+> **Ngày rà soát:** 09/12/2026
 > **Cơ sở rà soát:** `StudentMart-main(1).zip`, commit marker `dfa4cc9cd95ad243c51c65d30885b162c1bc149e`  
 > **Phạm vi:** Chốt baseline giao tiếp Mobile–Backend và backlog triển khai ASM3.  
-> **Trạng thái:** Bản rà soát và đề xuất để nhóm xác nhận; chưa phải bằng chứng API đã chạy trên môi trường production.
+> **Trạng thái:** Contract là baseline source; phần runtime bên dưới được đối chiếu với code ngày 09/12/2026, không phải xác nhận production.
 
 ---
 
@@ -15,9 +15,10 @@
 | Hạng mục | Bằng chứng trong source | Nhận định |
 |---|---|---|
 | API contract tài khoản | `docs/contracts/accounts.openapi.yaml` | Đã có OpenAPI |
-| API contract tin đăng | `docs/contracts/listings.openapi.yaml` | Đã có OpenAPI cho tạo/quản lý tin cá nhân, media và catalog |
-| Listing entity/service | `backend/src/modules/listings/business/` | Đã có logic nghiệp vụ |
-| Listing controller | `backend/src/modules/listings/presentation/listing.controller.ts` | Có controller tạo và quản lý tin cá nhân |
+| API contract tin đăng | `docs/contracts/listings.openapi.yaml` | OpenAPI mô tả API cá nhân, public list/search/detail, media và catalog |
+| Listing entity/service | `backend/src/modules/listings/business/` | Có logic tạo/quản lý tin và truy vấn công khai |
+| ListingsModule | `backend/src/modules/listings/listings.module.ts` | Module riêng được đăng ký qua AppModule; không còn đặt controller trong AuthModule |
+| Listing controller | `backend/src/modules/listings/presentation/listing.controller.ts` | Có API cá nhân và public feed/search/detail |
 | Listing media | `listing-media.controller.ts`, `listing-media.service.ts` | Có upload/xóa media |
 | Mobile Home/Search/Detail | `mobile/src/features/listings/` | Có UI, model và repository |
 | Draft recovery | `listing-draft-store.ts`, `native-listing-draft-store.ts` | Có phần lưu/khôi phục draft |
@@ -25,8 +26,8 @@
 
 ### 1.2. Các điểm chưa khớp cần xử lý
 
-1. `backend/src/app.module.ts` hiện chỉ đăng ký `AccountsModule` và `AuthModule.register(config)`. Chưa thấy `ListingsModule` được import/đăng ký.
-2. Có `listing.controller.ts` và `listing-media.controller.ts`, nhưng trong source chưa thấy `listings.module.ts`. Vì vậy, không được xem các route trong controller là API đã được expose khi chạy ứng dụng.
+1. `backend/src/app.module.ts` đăng ký `ListingsModule` cùng `AccountsModule` và `AuthModule`.
+2. Controller/provider Listings được sở hữu bởi module riêng; test harness dùng cùng ranh giới module để kiểm tra DI.
 3. `listings.openapi.yaml` hiện có:
    - `POST /listings`
    - `GET /me/listings`
@@ -38,15 +39,15 @@
    - `DELETE /listing-media/{mediaId}`
    - `GET /catalog/listing-categories`
    - `GET /catalog/areas`
-4. Chưa có public listing feed, public search/filter và public listing detail trong OpenAPI.
-5. Mobile repository vẫn chủ động báo chưa khả dụng cho các chức năng công khai:
+4. OpenAPI và backend có `GET /listings` cho public feed/search/filter và `GET /listings/{listingId}` cho public detail.
+5. Mobile repository vẫn chủ động báo chưa khả dụng cho các chức năng công khai cho tới khi task nối Mobile triển khai:
    - `home-repository.ts`: `feed()` ném `Public feed is not implemented`.
    - `search-repository.ts`: `search()` ném `Public search is pending #48`.
    - `listing-detail-repository.ts`: `get()` ném `Public detail is not implemented`.
    - `listing-gateway.ts`: gateway public listing đang dùng `unavailableListings`.
 6. Chưa thấy backend module/controller triển khai Chat, Notifications, Moderation (Report/Block) và Email OTP trong source snapshot này. Các thư mục hiện chủ yếu là `.gitkeep`.
 
-**Kết luận:** Contract tạo/quản lý tin cá nhân đã có nền tảng tốt. Nút thắt ưu tiên là đăng ký module Listings, thống nhất API public listing và kết nối các repository Mobile. Các domain Chat/Notification/OTP/Moderation cần được đặc tả trước khi triển khai task tương ứng.
+**Kết luận:** API quản lý tin cá nhân và public listing đã có backend implementation cùng contract. Mobile Home/Search/Detail vẫn cần task tích hợp repository; Chat/Notification/OTP/Moderation nằm ngoài các task này.
 
 ---
 
@@ -104,7 +105,7 @@ Giữ theo schema đang được định nghĩa trong OpenAPI hiện tại. Mobi
 
 ### 3.2. Contract public listing cần bổ sung — đề xuất để nhóm chốt
 
-Các endpoint dưới đây là **đề xuất contract mới**, chưa có trong OpenAPI/controller hiện tại.
+Các endpoint public dưới đây được đưa vào OpenAPI và triển khai backend; `GET /listings` dùng chung cho feed/search/filter.
 
 | Method | Endpoint đề xuất | Mục đích | Auth |
 |---|---|---|---|
@@ -147,6 +148,7 @@ Quy tắc public feed:
       "category": { "id": "uuid", "name": "Sách" },
       "area": { "id": "uuid", "name": "Khu vực ..." },
       "thumbnailUrl": "https://...",
+      "owner": { "id": "uuid", "displayName": "Tên hiển thị", "avatarUrl": null },
       "createdAt": "2026-12-08T08:00:00.000Z"
     }
   ],
@@ -154,9 +156,9 @@ Quy tắc public feed:
 }
 ```
 
-Đây là response shape đề xuất để Mobile và Backend thống nhất; cần đối chiếu Listing entity và UI model trước khi khóa schema OpenAPI.
+Response contract đầy đủ (bao gồm projection owner công khai và các nhánh SELL/BUY/EXCHANGE) được khóa trong `listings.openapi.yaml`; ví dụ trên chỉ minh họa nhánh SELL.
 
-#### Response shape đề xuất cho public detail
+#### Response shape cho public detail
 
 ```json
 {
@@ -215,11 +217,11 @@ Các endpoint dưới đây là phạm vi cần đặc tả ở task tương ứ
 | Task | Công việc | Đầu ra/tiêu chí hoàn thành | Phụ thuộc |
 |---|---|---|---|
 | T01 | Chốt API contract và backlog | Tài liệu contract, quy ước chung, gap list, dependency và quyết định được nhóm xác nhận | — |
-| T02 | Tích hợp ListingsModule | Tạo `ListingsModule`, đăng ký controller/provider/entity và import trong `AppModule`; kiểm tra route hoạt động | T01 |
-| T03 | API tạo, quản lý và cập nhật tin | Create/list-own/read-own/update/transition/submission hoạt động đúng contract; auth, ownership, idempotency, version và validation được test | T02 |
-| T04 | API danh sách tin công khai | `GET /api/v1/listings`; chỉ trả OPEN; cursor pagination; public projection | T02 |
-| T05 | API tìm kiếm và bộ lọc | Hỗ trợ `q`, type, category, area, min/max price và cursor; validation thống nhất | T04 |
-| T06 | API chi tiết tin | `GET /api/v1/listings/{listingId}`; chỉ public listing; privacy projection; 404 phù hợp | T02 |
+| T02 | Tích hợp ListingsModule | Module riêng trong AppModule; test composition/DI và route | Implemented in source; runtime checks listed below |
+| T03 | API tạo, quản lý và cập nhật tin | Create/list-own/read-own/update/transition/submission; auth, ownership, idempotency, version và validation | Implemented; existing integration tests |
+| T04 | API danh sách tin công khai | `GET /api/v1/listings`; chỉ trả OPEN; cursor pagination; public projection | Implemented |
+| T05 | API tìm kiếm và bộ lọc | Hỗ trợ `q`, type, category, area, min/max price và cursor; validation thống nhất | Implemented on T04 endpoint |
+| T06 | API chi tiết tin | `GET /api/v1/listings/{listingId}`; chỉ public listing; privacy projection; 404 phù hợp | Implemented |
 | T07 | Home và Search Results kết nối API | Xóa feed unavailable khi API sẵn sàng; loading/empty/error/retry; không demo data | T04 |
 | T08 | Filters và Listing Detail | Ánh xạ query/filter và public detail đúng contract; xử lý lỗi/không tìm thấy | T05, T06 |
 | T09 | My Listings và Edit Listing | Kết nối list-own/update/transition; xử lý version conflict và mutation reconciliation | T03 |

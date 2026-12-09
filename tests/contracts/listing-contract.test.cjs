@@ -67,7 +67,34 @@ const listing = { type: 'SELL', title: sell.title, description: sell.description
   images: [{ id, url: 'https://example.invalid/image.webp', width: 100, height: 100 }], owner,
   lifecycle: { status: 'OPEN', completion: null, removalActor: null }, version: 1,
   createdAt: '2026-11-14T00:00:00Z', updatedAt: '2026-11-14T00:00:00Z' };
+const listingSummary = {
+  id, type: 'SELL', title: sell.title, price: sell.price, condition: sell.condition,
+  category: { id, name: 'Synthetic category' }, area: { id, name: 'Synthetic area' },
+  thumbnailUrl: 'https://example.invalid/image.webp', owner, createdAt: '2026-11-14T00:00:00Z',
+};
 validates('public-safe listing projection', 'Listing', listing);
+validates('public sell card projection', 'PublicListingSummary', listingSummary);
+validates('public buy card allows an unspecified budget', 'PublicListingSummary', {
+  id, type: 'BUY', title: buy.title, budget: null,
+  category: { id, name: 'Synthetic category' }, area: { id, name: 'Synthetic area' },
+  thumbnailUrl: null, owner, createdAt: '2026-11-14T00:00:00Z',
+});
+validates('public exchange card has only exchange-specific content', 'PublicListingSummary', {
+  id, type: 'EXCHANGE', title: exchange.title, condition: exchange.condition, exchangeWanted: exchange.exchangeWanted,
+  category: { id, name: 'Synthetic category' }, area: { id, name: 'Synthetic area' },
+  thumbnailUrl: 'https://example.invalid/image.webp', owner, createdAt: '2026-11-14T00:00:00Z',
+});
+validates('public card excludes private owner fields', 'PublicListingSummary', { ...listingSummary, owner: { ...owner, email: 'private@example.invalid' } }, false);
+validates('public listing page always has cursor field', 'PublicListingPage', { items: [listingSummary], nextCursor: null });
+validates('public detail response', 'PublicListingResponse', {
+  listing: {
+    id, type: 'SELL', title: sell.title, description: sell.description, price: sell.price, condition: sell.condition,
+    category: { id, name: 'Synthetic category' }, area: { id, name: 'Synthetic area' },
+    images: [{ id, url: 'https://example.invalid/image.webp', width: 100, height: 100 }],
+    owner, lifecycle: { status: 'OPEN', completion: null },
+    createdAt: '2026-11-14T00:00:00Z', updatedAt: '2026-11-14T00:00:00Z',
+  },
+});
 for (const field of ['email', 'passwordHash', 'token', 'schoolEmail', 'address']) {
   validates(`owner projection excludes ${field}`, 'Listing', { ...listing, owner: { ...owner, [field]: 'private' } }, false);
 }
@@ -100,14 +127,16 @@ test('listing: mutation keys are required UUID headers, version is not client st
   }
 });
 
-test('listing: all operations are uniquely identified and catalog alone is anonymous', () => {
+test('listing: public read operations are anonymous and operation IDs are unique', () => {
   const operationIds = [];
   assert.deepEqual(document.security, [{ bearerSession: [] }]);
   for (const [pathname, methods] of Object.entries(document.paths)) {
     for (const [method, operation] of Object.entries(methods)) {
       if (!['get', 'post', 'put', 'delete', 'patch'].includes(method)) continue;
       operationIds.push(operation.operationId);
-      if (pathname.startsWith('/catalog/')) assert.deepEqual(operation.security, []);
+      if (pathname.startsWith('/catalog/') || (pathname === '/listings' && method === 'get') || pathname === '/listings/{listingId}') {
+        assert.deepEqual(operation.security, []);
+      }
       else assert.equal(operation.security, undefined);
     }
   }

@@ -3,7 +3,7 @@ import type { FastifyReply } from "fastify";
 import { CurrentActor, PublicRoute } from "../../auth/presentation/access.decorators";
 import type { SessionActor } from "../../auth/business/session-actor";
 import { ListingService } from "../business/listing.service";
-import { createListingSchema, listingUuid, updateListingSchema, transitionListingSchema, ownListingQuerySchema } from "./listing-validation";
+import { createListingSchema, listingUuid, updateListingSchema, transitionListingSchema, ownListingQuerySchema, publicListingQuerySchema } from "./listing-validation";
 @Controller("api/v1")
 export class ListingController {
     constructor(
@@ -12,6 +12,18 @@ export class ListingController {
     @PublicRoute()
     @Get("catalog/listing-categories")
     async categories() { return { items: await this.listings.categories() }; }
+    @PublicRoute()
+    @Get("listings")
+    async publicList(@Query() query: unknown, @Res({ passthrough: true }) reply: FastifyReply) {
+        reply.header("Cache-Control", "no-store");
+        return this.listings.listPublic(publicListingQuerySchema.parse(query));
+    }
+    @PublicRoute()
+    @Get("listings/:listingId")
+    async publicRead(@Param("listingId") id: unknown, @Res({ passthrough: true }) reply: FastifyReply) {
+        reply.header("Cache-Control", "no-store");
+        return { listing: await this.listings.readPublic(listingUuid.parse(id)) };
+    }
     @Post("listings")
     async create(
     @CurrentActor()

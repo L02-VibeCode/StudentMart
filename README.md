@@ -31,7 +31,7 @@ Các script tự xác định repository root nên có thể gọi từ thư m�
 
 For a physical phone in LAN development, the app uses Metro's host on port 3000 automatically when `EXPO_PUBLIC_API_URL` is unset or blank. For a separate API host/port or a release build, set this variable in `mobile/.env` to the API origin (e.g. `http://<computer-LAN-IP>:3000` for local testing). Keep the phone and computer on the same network and allow port 3000 through the local firewall. Restart Expo after changing the environment. Android Emulator uses `http://10.0.2.2:3000`; iOS Simulator uses `http://localhost:3000`. See [phone troubleshooting](mobile/README.md#kiểm-tra-điện-thoại-sau-khi-quét-qr).
 
-Before initialization, copy `backend/.env.example` to `backend/.env`, configure `DATABASE_URL` for PostgreSQL database `student-mart`, and set a random `AUTH_RATE_LIMIT_SECRET` of at least 32 characters (see [backend setup](backend/README.md)). `db:init` creates the database if missing and applies pending TypeORM migrations. The API connects to PostgreSQL at startup and binds to `0.0.0.0` for local device access. `GET http://localhost:3000/health` returns `{"status":"ok"}`. Mobile verifies saved sessions before access to private screens and offers a public exploration shell. Live listing/search/chat content still depends on TASK-04/06/22; the app shows unavailable states without demo data. See [TASK-16.04 acceptance and dependencies](docs/implementation/task-16-04-session-guards.md).
+Before initialization, copy `backend/.env.example` to `backend/.env`, configure `DATABASE_URL` for PostgreSQL database `student-mart`, and set a random `AUTH_RATE_LIMIT_SECRET` of at least 32 characters (see [backend setup](backend/README.md)). `db:init` creates the database if missing and applies pending TypeORM migrations. The API connects to PostgreSQL at startup and binds to `0.0.0.0` for local device access. `GET http://localhost:3000/health` returns `{"status":"ok"}`. Backend source implements listing create/manage, public feed/search/filter, and public detail APIs; Mobile Home/Search/Detail still show unavailable states until their repositories are connected. Chat remains out of scope for these APIs. See [listing API contract](docs/contracts/listings.openapi.yaml), [TASK-16.04 acceptance and dependencies](docs/implementation/task-16-04-session-guards.md), and [API contract/backlog](docs/contracts/API_CONTRACT_AND_BACKLOG.md).
 
 ```sh
 pnpm run dev:backend  # API only, with reload
@@ -143,7 +143,7 @@ Framework backend đã chọn NestJS với Fastify adapter và TypeORM cho Postg
 
 ## Trạng thái dự án
 
-Dự án đã có nền tảng chạy cục bộ cho Expo mobile và NestJS backend; các chức năng MVP chưa được triển khai.
+Dự án có nền tảng chạy cục bộ cho Expo mobile và NestJS backend. Backend đã có tài khoản, quản lý vòng đời tin và API public feed/search/detail; các luồng Mobile Home/Search/Detail chưa nối API, các domain Chat/OTP/Moderation và nghiệm thu MVP end-to-end vẫn còn pending.
 
 Khảo sát V1 ghi nhận **13 phản hồi sàng lọc và 11 người tiếp tục trả lời**. Đây là dữ liệu tự báo cáo trong mẫu nhỏ, chưa xác nhận hành vi sử dụng StudentMart.
 
