@@ -6,7 +6,7 @@ import { ListingMediaService } from "./listing-media.service";
 import { Account } from "../../accounts/business/account.entity";
 import { Area } from "../../accounts/business/catalog.entity";
 import { AuthError } from "../../auth/business/auth-errors";
-import type { CreateListingInput, UpdateListingInput } from "../presentation/listing-validation";
+import type { CreateListingInput, PublicListingQuery, UpdateListingInput } from "../presentation/listing-validation";
 function canonical(v: unknown): string {
     if (v === null || typeof v !== "object")
         return JSON.stringify(v);
@@ -63,6 +63,166 @@ export class ListingService {
             nextCursor = data + "." + this.signature(data);
         }
         return { items: await Promise.all(page.map(r => this.read(ownerId, r.id))), nextCursor };
+    }
+    async listPublic(query: PublicListingQuery) {
+        const filters = {
+            q: query.q ?? null,
+            type: query.type ?? null,
+            categoryId: query.categoryId ?? null,
+            areaId: query.areaId ?? null,
+            minPrice: query.minPrice ?? null,
+            maxPrice: query.maxPrice ?? null,
+        };
+        const qb = this.source.getRepository(Listing).createQueryBuilder("l")
+            .innerJoin("l.owner", "owner")
+            .innerJoin("l.category", "category")
+            .innerJoin("l.area", "area")
+            .where('l.status = :status', { status: "OPEN" })
+            .select("l.id", "id")
+            .addSelect("l.type", "type")
+            .addSelect("l.title", "title")
+            .addSelect("l.price", "price")
+            .addSelect("l.budget", "budget")
+            .addSelect("l.condition", "condition")
+            .addSelect("l.exchangeWanted", "exchangeWanted")
+            .addSelect("l.createdAt", "createdAt")
+            .addSelect("category.id", "categoryId")
+            .addSelect("category.name", "categoryName")
+            .addSelect("area.id", "areaId")
+            .addSelect("area.name", "areaName")
+            .addSelect("owner.id", "ownerId")
+            .addSelect("owner.displayName", "ownerName")
+            .addSelect("owner.avatarUrl", "ownerAvatarUrl")
+            .addSelect(`to_char(l."createdAt" AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`, "cursor_created_at");
+        if (query.q) {
+            const search = query.q.replace(/[\\%_]/g, "\\$&");
+            qb.andWhere("(l.title ILIKE :search OR l.description ILIKE :search)", { search: `%${search}%` });
+        }
+        if (query.type) qb.andWhere("l.type = :type", { type: query.type });
+        if (query.categoryId) qb.andWhere("l.categoryId = :categoryId", { categoryId: query.categoryId });
+        if (query.areaId) qb.andWhere("l.areaId = :areaId", { areaId: query.areaId });
+        if (query.minPrice !== undefined) qb.andWhere("l.type = 'SELL' AND l.price >= :minPrice", { minPrice: query.minPrice });
+        if (query.maxPrice !== undefined) qb.andWhere("l.type = 'SELL' AND l.price <= :maxPrice", { maxPrice: query.maxPrice });
+        if (query.cursor) {
+            try {
+                const [data, sig, ...extra] = query.cursor.split(".");
+                if (!data || !/^[A-Za-z0-9_-]+$/.test(data) || !sig || !/^[A-Za-z0-9_-]+$/.test(sig) || extra.length)
+                    throw new Error();
+                const expected = this.signature(data);
+                if (sig.length !== expected.length || !timingSafeEqual(Buffer.from(sig), Buffer.from(expected)))
+                    throw new Error();
+                const cursor: unknown = JSON.parse(Buffer.from(data, "base64url").toString());
+                if (!cursor || typeof cursor !== "object" || Array.isArray(cursor))
+                    throw new Error();
+                const value = cursor as Record<string, unknown>;
+                if (canonical(value.filters) !== canonical(filters)
+                    || typeof value.createdAt !== "string"
+                    || !/^\d{4}-\d{2}-\d{2}T/.test(value.createdAt)
+                    || !Number.isFinite(Date.parse(value.createdAt))
+                    || typeof value.id !== "string"
+                    || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value.id))
+                    throw new Error();
+                qb.andWhere('(l."createdAt", l.id) < (:createdAt, :id)', { createdAt: value.createdAt, id: value.id });
+            }
+            catch {
+                throw new AuthError(400, "INVALID_CURSOR");
+            }
+        }
+        const rows = await qb.orderBy('l."createdAt"', "DESC").addOrderBy("l.id", "DESC")
+            .take(query.limit + 1).getRawMany<{
+                id: string;
+                type: "SELL" | "BUY" | "EXCHANGE";
+                title: string;
+                price: number | null;
+                budget: number | null;
+                condition: "USED_GOOD" | "USED_FAIR" | "NEEDS_REPAIR" | null;
+                exchangeWanted: string | null;
+                createdAt: Date | string;
+                categoryId: string;
+                categoryName: string;
+                areaId: string;
+                areaName: string;
+                ownerId: string;
+                ownerName: string;
+                ownerAvatarUrl: string | null;
+                cursor_created_at: string;
+            }>();
+        const more = rows.length > query.limit;
+        const page = rows.slice(0, query.limit);
+        const ids = page.map(row => row.id);
+        const thumbnails = ids.length ? await this.source.getRepository(ListingImage).createQueryBuilder("image")
+            .innerJoin("image.media", "media")
+            .select("image.listingId", "listingId")
+            .addSelect("media.url", "url")
+            .where("image.listingId IN (:...ids)", { ids })
+            .orderBy("image.listingId", "ASC")
+            .addOrderBy("image.position", "ASC")
+            .getRawMany<{ listingId: string; url: string | null }>() : [];
+        const thumbnailByListing = new Map<string, string>();
+        for (const image of thumbnails) {
+            if (image.url && !thumbnailByListing.has(image.listingId)) thumbnailByListing.set(image.listingId, image.url);
+        }
+        let nextCursor: string | null = null;
+        const last = page.at(-1);
+        if (more && last) {
+            const data = Buffer.from(JSON.stringify({
+                filters,
+                createdAt: last.cursor_created_at,
+                id: last.id,
+            })).toString("base64url");
+            nextCursor = data + "." + this.signature(data);
+        }
+        return {
+            items: page.map(row => ({
+                id: row.id,
+                type: row.type,
+                title: row.title,
+                category: { id: row.categoryId, name: row.categoryName },
+                area: { id: row.areaId, name: row.areaName },
+                thumbnailUrl: thumbnailByListing.get(row.id) ?? null,
+                owner: { id: row.ownerId, displayName: row.ownerName, avatarUrl: row.ownerAvatarUrl },
+                createdAt: new Date(row.createdAt).toISOString(),
+                ...(row.type === "SELL" ? { price: row.price, condition: row.condition } : {}),
+                ...(row.type === "BUY" ? { budget: row.budget } : {}),
+                ...(row.type === "EXCHANGE" ? { exchangeWanted: row.exchangeWanted } : {}),
+            })),
+            nextCursor,
+        };
+    }
+    async readPublic(id: string) {
+        const row = await this.source.getRepository(Listing).findOne({
+            where: { id, status: "OPEN" },
+            relations: { owner: true, category: true, area: true },
+        });
+        if (!row) throw new AuthError(404, "NOT_FOUND");
+        const images = await this.source.getRepository(ListingImage).find({
+            where: { listingId: id },
+            relations: { media: true },
+            order: { position: "ASC" },
+        });
+        return {
+            id: row.id,
+            type: row.type,
+            title: row.title,
+            description: row.description,
+            category: { id: row.category.id, name: row.category.name },
+            area: { id: row.area.id, name: row.area.name },
+            images: images.map(image => ({
+                id: image.media.id,
+                url: image.media.url!,
+                width: image.media.width,
+                height: image.media.height,
+            })),
+            owner: { id: row.owner.id, displayName: row.owner.displayName, avatarUrl: row.owner.avatarUrl },
+            lifecycle: { status: "OPEN" as const, completion: null },
+            createdAt: row.createdAt.toISOString(),
+            updatedAt: row.updatedAt.toISOString(),
+            ...(row.type === "SELL"
+                ? { price: row.price, condition: row.condition }
+                : row.type === "BUY"
+                    ? { budget: row.budget }
+                    : { condition: row.condition, exchangeWanted: row.exchangeWanted }),
+        };
     }
     async submission(actorId: string, key: string) { const r = await this.source.getRepository(ListingMutation).findOneBy({ actorId, key }); if (!r)
         throw new AuthError(404, "NOT_FOUND"); return { key: r.key, operation: r.operation, state: r.replayUntil.getTime() <= Date.now() ? "EXPIRED" : r.state, listingId: r.listingId, resultVersion: r.resultVersion, errorCode: r.errorCode, replayUntil: r.replayUntil.toISOString() }; }

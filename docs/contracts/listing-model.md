@@ -112,4 +112,16 @@ POST listings, owner GET and submission GET plus real listing-category lookup no
 
 ## Runtime update TASK-04.04 (#130/#131)
 
-Owner pagination, full typed PUT and COMPLETE/CLOSE/REMOVE transitions are implemented. They retain the existing request/response contract and durable actor/key replay, with actual lifecycle projection and version checks. Listing completion/removalActor/priorStatus are persisted by AddListingLifecycle1794796181266; no reopen or admin mutation endpoint is introduced. Cursor HMAC uses the existing server auth secret and binds actor/filter/exact PostgreSQL timestamp/id boundary. Detached images move to durable cleanup after atomic Listing update. Database has 10 applied migrations with no drift. TASK-07 owns search/chat propagation; this task supplies authoritative lifecycle data only.
+Owner pagination, full typed PUT and COMPLETE/CLOSE/REMOVE transitions are implemented. They retain the existing request/response contract and durable actor/key replay, with actual lifecycle projection and version checks. Listing completion/removalActor/priorStatus are persisted by AddListingLifecycle1794796181266; no reopen or admin mutation endpoint is introduced. Cursor HMAC uses the existing server auth secret and binds actor/filter/exact PostgreSQL timestamp/id boundary. Detached images move to durable cleanup after atomic Listing update. Database has 10 applied migrations with no drift. Mobile search/chat propagation remains a separate integration task.
+
+## Runtime update T02–T06 (2026-12-09)
+
+`ListingsModule.register(config)` owns listing and listing-media controllers/providers and is imported by `AppModule`; authentication guards remain provided by `AuthModule`. No entity or migration change was needed.
+
+- Owner create/list/read/update/transition/submission routes remain on their existing contract and are exposed by the dedicated module.
+- `GET /api/v1/listings` serves only `OPEN` items; supports `q`, `type`, `categoryId`, `areaId`, `minPrice`, `maxPrice`, `limit` and signed cursor. Price bounds apply to `SELL`; cursor is bound to the normalized filters and stable `(createdAt,id)` ordering.
+- `GET /api/v1/listings/{listingId}` returns only an `OPEN` item. Missing and non-public items both return `404 NOT_FOUND`.
+- Public projections whitelist category/area, listing fields, image URLs and owner summary; they exclude account credentials, email and media storage references. Public read responses use `Cache-Control: no-store`.
+- OpenAPI now defines all public query parameters and type-specific listing projections. Mobile Home/Search/Detail repositories remain intentionally unconnected; adding these APIs does not claim device-level integration.
+
+Verification evidence should be recorded from the current local contract, unit and HTTP/PostgreSQL integration test runs; successful source compilation alone does not establish database or provider acceptance.

@@ -3,6 +3,7 @@ import { TypeOrmModule } from "@nestjs/typeorm";
 import { AccountsModule } from "./modules/accounts/accounts.module";
 import { AuthModule } from "./modules/auth/auth.module";
 import { HealthController } from "./modules/health/presentation/health.controller";
+import { ListingsModule } from "./modules/listings/listings.module";
 import type { AppConfig } from "./shared/config/env";
 import { databaseOptions } from "./shared/database/database-options";
 
@@ -12,7 +13,12 @@ export class AppModule {
     return {
       module: AppModule,
       imports: connectDatabase
-        ? [TypeOrmModule.forRoot({ ...databaseOptions(config), retryAttempts: 1 }), AccountsModule, AuthModule.register(config)]
+        ? [
+            TypeOrmModule.forRoot({ ...databaseOptions(config), retryAttempts: 1 }),
+            AccountsModule,
+            AuthModule.register(config),
+            ListingsModule.register(config),
+          ]
         : [],
     };
   }

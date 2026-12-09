@@ -58,6 +58,28 @@ it("requires a secret and returns safe HTTP errors for invalid login and bearer 
       expect(response.body).not.toContain("private");
     }
     const docs = await app.inject({ method: "GET", url: "/api/docs/openapi.json" });
-    expect(Object.keys(docs.json().paths).sort()).toEqual(["/api/v1/accounts/me", "/api/v1/accounts/me/avatar", "/api/v1/admin/catalog/schools", "/api/v1/admin/catalog/schools/{schoolId}", "/api/v1/auth/login", "/api/v1/auth/logout", "/api/v1/catalog/areas", "/api/v1/catalog/listing-categories", "/api/v1/catalog/schools", "/api/v1/listing-media", "/api/v1/listing-media/{mediaId}", "/api/v1/listings", "/api/v1/me/listing-submissions/{key}", "/api/v1/me/listings", "/api/v1/me/listings/{listingId}", "/api/v1/me/listings/{listingId}/transitions"]);
+    const paths = docs.json().paths;
+    expect(Object.keys(paths).sort()).toEqual([
+      "/api/v1/accounts/me",
+      "/api/v1/accounts/me/avatar",
+      "/api/v1/admin/catalog/schools",
+      "/api/v1/admin/catalog/schools/{schoolId}",
+      "/api/v1/auth/login",
+      "/api/v1/auth/logout",
+      "/api/v1/catalog/areas",
+      "/api/v1/catalog/listing-categories",
+      "/api/v1/catalog/schools",
+      "/api/v1/listing-media",
+      "/api/v1/listing-media/{mediaId}",
+      "/api/v1/listings",
+      "/api/v1/listings/{listingId}",
+      "/api/v1/me/listing-submissions/{key}",
+      "/api/v1/me/listings",
+      "/api/v1/me/listings/{listingId}",
+      "/api/v1/me/listings/{listingId}/transitions",
+    ]);
+    expect(paths["/api/v1/listings"].get.operationId).toBe("listPublicListings");
+    expect(paths["/api/v1/listings"].get.security).toEqual([]);
+    expect(paths["/api/v1/listings/{listingId}"].get.operationId).toBe("getPublicListing");
   } finally { await app.close(); }
 });

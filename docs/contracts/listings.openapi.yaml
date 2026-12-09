@@ -2,19 +2,57 @@ openapi: 3.0.3
 info:
   title: StudentMart Listing API Contract
   version: 0.1.0
-  description: "TASK-04.01 #121/#122 proposed contract for review. Historical contract baseline: runtime create/owner read/submission/catalog and staged media now exist; other operations remain planned. See listing-model.md runtime delta. The baseline design was
-    implemented by this ticket. Numeric bounds are explicit proposals pending user PR review; see
-    listing-model.md. R02-R04/R08; US02-US04/US08; UF02a/UF02b."
+  description: "Listing API contract for the implemented owner and public listing endpoints. Public feed, search, filters and detail are anonymous; owner mutations require the current session. See listing-model.md for lifecycle, privacy and runtime notes. R02-R04/R08; US02-US04/US08; UF02a/UF02b."
 servers:
   - url: http://localhost:3000/api/v1
     description: Development; device uses backend LAN origin.
 tags:
   - name: Listings
-    description: Posting and managing own listings; public search/detail/chat belong to TASK-05/06/07.
+    description: Owner listing management and public listing feed, search and detail; chat remains outside this API.
 security:
   - bearerSession: []
 paths:
   /listings:
+    get:
+      operationId: listPublicListings
+      tags:
+        - Listings
+      summary: Public feed and search; only OPEN listings are included.
+      parameters:
+        - $ref: "#/components/parameters/PublicQuery"
+        - $ref: "#/components/parameters/PublicType"
+        - $ref: "#/components/parameters/PublicCategoryId"
+        - $ref: "#/components/parameters/PublicAreaId"
+        - $ref: "#/components/parameters/PublicMinPrice"
+        - $ref: "#/components/parameters/PublicMaxPrice"
+        - $ref: "#/components/parameters/PublicLimit"
+        - $ref: "#/components/parameters/PublicCursor"
+      responses:
+        "200":
+          description: Public listing cards in stable cursor order.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicListingPage"
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+        "400":
+          description: Invalid filter, range or cursor.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+        default:
+          description: Safe error envelope.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+      security: []
     post:
       operationId: createListing
       tags:
@@ -144,6 +182,49 @@ paths:
           headers:
             Cache-Control:
               $ref: "#/components/headers/NoStore"
+  /listings/{listingId}:
+    get:
+      operationId: getPublicListing
+      tags:
+        - Listings
+      summary: Public detail for an OPEN listing; unavailable and non-public listings are indistinguishable.
+      parameters:
+        - $ref: "#/components/parameters/ListingId"
+      responses:
+        "200":
+          description: Public listing detail projection.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicListingResponse"
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+        "400":
+          description: Invalid listing identifier.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+        "404":
+          description: Listing does not exist or is no longer public.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+        default:
+          description: Safe error envelope.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+      security: []
   /me/listings:
     get:
       operationId: listOwnListings
@@ -1304,6 +1385,73 @@ components:
       scheme: bearer
       description: Existing opaque Account session, not JWT; never put token in URI.
   parameters:
+    PublicQuery:
+      name: q
+      in: query
+      required: false
+      schema:
+        type: string
+        maxLength: 120
+      description: Case-insensitive substring in title or description; trimmed, empty means no text filter.
+    PublicType:
+      name: type
+      in: query
+      required: false
+      schema:
+        type: string
+        enum:
+          - SELL
+          - BUY
+          - EXCHANGE
+    PublicCategoryId:
+      name: categoryId
+      in: query
+      required: false
+      schema:
+        type: string
+        format: uuid
+    PublicAreaId:
+      name: areaId
+      in: query
+      required: false
+      schema:
+        type: string
+        format: uuid
+    PublicMinPrice:
+      name: minPrice
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 0
+        maximum: 1000000000
+      description: Applies to SELL listings only.
+    PublicMaxPrice:
+      name: maxPrice
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 0
+        maximum: 1000000000
+      description: Applies to SELL listings only.
+    PublicLimit:
+      name: limit
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 50
+        default: 20
+    PublicCursor:
+      name: cursor
+      in: query
+      required: false
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 1024
     IdempotencyKey:
       name: Idempotency-Key
       in: header
@@ -1956,6 +2104,297 @@ components:
           type: string
           maxLength: 1024
           nullable: true
+    PublicListingSummary:
+      oneOf:
+        - $ref: "#/components/schemas/PublicSellSummary"
+        - $ref: "#/components/schemas/PublicBuySummary"
+        - $ref: "#/components/schemas/PublicExchangeSummary"
+    PublicSellSummary:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - type
+        - title
+        - price
+        - condition
+        - category
+        - area
+        - thumbnailUrl
+        - owner
+        - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        type:
+          type: string
+          enum: [SELL]
+        title:
+          $ref: "#/components/schemas/Title"
+        price:
+          $ref: "#/components/schemas/Money"
+        condition:
+          $ref: "#/components/schemas/Condition"
+        category:
+          $ref: "#/components/schemas/LookupSummary"
+        area:
+          $ref: "#/components/schemas/LookupSummary"
+        thumbnailUrl:
+          type: string
+          format: uri
+          pattern: ^https://
+          nullable: true
+        owner:
+          $ref: "#/components/schemas/OwnerSummary"
+        createdAt:
+          type: string
+          format: date-time
+    PublicBuySummary:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - type
+        - title
+        - budget
+        - category
+        - area
+        - thumbnailUrl
+        - owner
+        - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        type:
+          type: string
+          enum: [BUY]
+        title:
+          $ref: "#/components/schemas/Title"
+        budget:
+          type: integer
+          minimum: 0
+          maximum: 1000000000
+          nullable: true
+        category:
+          $ref: "#/components/schemas/LookupSummary"
+        area:
+          $ref: "#/components/schemas/LookupSummary"
+        thumbnailUrl:
+          type: string
+          format: uri
+          pattern: ^https://
+          nullable: true
+        owner:
+          $ref: "#/components/schemas/OwnerSummary"
+        createdAt:
+          type: string
+          format: date-time
+    PublicExchangeSummary:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - type
+        - title
+        - condition
+        - exchangeWanted
+        - category
+        - area
+        - thumbnailUrl
+        - owner
+        - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        type:
+          type: string
+          enum: [EXCHANGE]
+        title:
+          $ref: "#/components/schemas/Title"
+        condition:
+          $ref: "#/components/schemas/Condition"
+        exchangeWanted:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        category:
+          $ref: "#/components/schemas/LookupSummary"
+        area:
+          $ref: "#/components/schemas/LookupSummary"
+        thumbnailUrl:
+          type: string
+          format: uri
+          pattern: ^https://
+          nullable: true
+        owner:
+          $ref: "#/components/schemas/OwnerSummary"
+        createdAt:
+          type: string
+          format: date-time
+    PublicListingPage:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+        - nextCursor
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/PublicListingSummary"
+          maxItems: 50
+        nextCursor:
+          type: string
+          maxLength: 1024
+          nullable: true
+    PublicOpenLifecycle:
+      type: object
+      additionalProperties: false
+      required:
+        - status
+        - completion
+      properties:
+        status:
+          type: string
+          enum: [OPEN]
+        completion:
+          type: string
+          nullable: true
+          enum: [null]
+    PublicListing:
+      oneOf:
+        - $ref: "#/components/schemas/PublicSellListing"
+        - $ref: "#/components/schemas/PublicBuyListing"
+        - $ref: "#/components/schemas/PublicExchangeListing"
+    PublicSellListing:
+      type: object
+      additionalProperties: false
+      required: [id, type, title, description, price, condition, category, area, images, owner, lifecycle, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        type:
+          type: string
+          enum: [SELL]
+        title:
+          $ref: "#/components/schemas/Title"
+        description:
+          $ref: "#/components/schemas/Description"
+        price:
+          $ref: "#/components/schemas/Money"
+        condition:
+          $ref: "#/components/schemas/Condition"
+        category:
+          $ref: "#/components/schemas/LookupSummary"
+        area:
+          $ref: "#/components/schemas/LookupSummary"
+        images:
+          type: array
+          minItems: 1
+          maxItems: 8
+          items:
+            $ref: "#/components/schemas/ListingImage"
+        owner:
+          $ref: "#/components/schemas/OwnerSummary"
+        lifecycle:
+          $ref: "#/components/schemas/PublicOpenLifecycle"
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    PublicBuyListing:
+      type: object
+      additionalProperties: false
+      required: [id, type, title, description, budget, category, area, images, owner, lifecycle, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        type:
+          type: string
+          enum: [BUY]
+        title:
+          $ref: "#/components/schemas/Title"
+        description:
+          $ref: "#/components/schemas/Description"
+        budget:
+          type: integer
+          minimum: 0
+          maximum: 1000000000
+          nullable: true
+        category:
+          $ref: "#/components/schemas/LookupSummary"
+        area:
+          $ref: "#/components/schemas/LookupSummary"
+        images:
+          type: array
+          maxItems: 8
+          items:
+            $ref: "#/components/schemas/ListingImage"
+        owner:
+          $ref: "#/components/schemas/OwnerSummary"
+        lifecycle:
+          $ref: "#/components/schemas/PublicOpenLifecycle"
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    PublicExchangeListing:
+      type: object
+      additionalProperties: false
+      required: [id, type, title, description, condition, exchangeWanted, category, area, images, owner, lifecycle, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        type:
+          type: string
+          enum: [EXCHANGE]
+        title:
+          $ref: "#/components/schemas/Title"
+        description:
+          $ref: "#/components/schemas/Description"
+        condition:
+          $ref: "#/components/schemas/Condition"
+        exchangeWanted:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        category:
+          $ref: "#/components/schemas/LookupSummary"
+        area:
+          $ref: "#/components/schemas/LookupSummary"
+        images:
+          type: array
+          minItems: 1
+          maxItems: 8
+          items:
+            $ref: "#/components/schemas/ListingImage"
+        owner:
+          $ref: "#/components/schemas/OwnerSummary"
+        lifecycle:
+          $ref: "#/components/schemas/PublicOpenLifecycle"
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    PublicListingResponse:
+      type: object
+      additionalProperties: false
+      required: [listing]
+      properties:
+        listing:
+          $ref: "#/components/schemas/PublicListing"
     CatalogResponse:
       type: object
       additionalProperties: false
