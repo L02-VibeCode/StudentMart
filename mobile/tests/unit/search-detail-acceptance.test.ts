@@ -17,16 +17,17 @@ it("QA filter drafts stay detached until apply; clear/reset keep intended query 
  const {model,search}=fixture();model.open({query:"Java",type:"BUY",categoryId:id(1),categoryName:"Books"});await vi.waitFor(()=>expect(model.getSnapshot().status).toBe("ready"));model.rememberScroll(150);
  const fields=filterFields(model.getSnapshot().filters);fields.areaId=id(2);fields.min="100";expect(model.getSnapshot().filters.areaId).toBeNull();expect(model.getSnapshot().scrollOffset).toBe(150);
  const validated=validateFilterFields(fields,catalog);expect(validated.errors).toEqual({});model.applyFilters(validated.filters!);expect(model.getSnapshot().query).toBe("Java");expect(model.getSnapshot().scrollOffset).toBe(0);
- await vi.waitFor(()=>expect(model.getSnapshot().status).toBe("ready"));model.clearQuery();expect(model.getSnapshot().filters).toMatchObject({type:"BUY",areaId:id(2),min:100});expect(model.getSnapshot().query).toBe("");
+ await vi.waitFor(()=>expect(model.getSnapshot().status).toBe("ready"));model.clearQuery();expect(model.getSnapshot().filters).toMatchObject({type:"BUY",areaId:id(2),min:null,max:null});expect(model.getSnapshot().query).toBe("");
  await vi.waitFor(()=>expect(model.getSnapshot().status).toBe("ready"));model.applyFilters(emptySearchFilters());expect(model.getSnapshot().filters).toEqual(emptySearchFilters());expect(search).toHaveBeenCalled();model.dispose();
 });
 it("QA filter validation distinguishes null, zero, unsafe integers, stale IDs and EXCHANGE range",()=>{
- const base=filterFields(emptySearchFilters());expect(validateFilterFields(base,catalog).filters).toMatchObject({min:null,max:null});expect(validateFilterFields({...base,min:"0",max:"0"},catalog).filters).toMatchObject({min:0,max:0});
- for(const min of ["-1","1.2","NaN","1e3","9007199254740992"]){expect(validateFilterFields({...base,min},catalog).errors.min).toBeTruthy();}
- expect(validateFilterFields({...base,min:"200",max:"100"},catalog).errors.max).toBeTruthy();expect(validateFilterFields({...base,categoryId:id(9)},catalog).errors.categoryId).toBeTruthy();expect(validateFilterFields({...base,areaId:id(9)},catalog).errors.areaId).toBeTruthy();
+ const base=filterFields(emptySearchFilters()),sell={...base,type:"SELL" as const};expect(validateFilterFields(base,catalog).filters).toMatchObject({min:null,max:null});expect(validateFilterFields({...sell,min:"0",max:"0"},catalog).filters).toMatchObject({min:0,max:0});
+ for(const min of ["-1","1.2","NaN","1e3","9007199254740992"]){expect(validateFilterFields({...sell,min},catalog).errors.min).toBeTruthy();}
+ expect(validateFilterFields({...sell,min:"200",max:"100"},catalog).errors.max).toBeTruthy();expect(validateFilterFields({...base,categoryId:id(9)},catalog).errors.categoryId).toBeTruthy();expect(validateFilterFields({...base,areaId:id(9)},catalog).errors.areaId).toBeTruthy();
  expect(validateFilterFields({...base,type:"EXCHANGE",min:"bad",max:"-1"},catalog).filters).toMatchObject({type:"EXCHANGE",min:null,max:null});
+ expect(validateFilterFields({...base,type:"BUY",min:"100",max:"200"},catalog).filters).toMatchObject({type:"BUY",min:null,max:null});
 });
-it("QA catalog repository loads real catalogs and keyword search uses the public listing endpoint",async()=>{
+it("QA catalog repository loads real catalogs and builds the documented public search query",async()=>{
  const request=vi.fn(async (input: RequestInfo | URL)=>{
   const url=String(input);
   if(url.includes("/catalog/areas"))return new Response(JSON.stringify({items:catalog.areas}),{status:200});
@@ -35,10 +36,12 @@ it("QA catalog repository loads real catalogs and keyword search uses the public
   return new Response(JSON.stringify({error:{code:"NOT_FOUND",message:"x",requestId:"r"}}),{status:404});
  });const repo=createSearchRepository("http://api.invalid/",request as typeof fetch);
  expect(await repo.catalog()).toEqual(catalog);
- await repo.search({query:"Java",filters:emptySearchFilters()},null);
- expect(request.mock.calls.at(-1)?.[0]).toBe("http://api.invalid/api/v1/listings?limit=20&q=Java");
- await repo.search({query:"",filters:emptySearchFilters()},"next");
- expect(request.mock.calls.at(-1)?.[0]).toBe("http://api.invalid/api/v1/listings?limit=20&cursor=next");
+ await repo.search({query:"Java",filters:{...emptySearchFilters(),type:"SELL",categoryId:id(1),areaId:id(2),min:100,max:200}},null);
+ expect(request.mock.calls.at(-1)?.[0]).toBe(`http://api.invalid/api/v1/listings?limit=20&q=Java&type=SELL&categoryId=${id(1)}&areaId=${id(2)}&minPrice=100&maxPrice=200`);
+ await repo.search({query:"",filters:emptySearchFilters()},null);
+ expect(request.mock.calls.at(-1)?.[0]).toBe("http://api.invalid/api/v1/listings?limit=20");
+ await repo.search({query:"Java",filters:{...emptySearchFilters(),type:"BUY",min:100,max:200}},"next");
+ expect(request.mock.calls.at(-1)?.[0]).toBe("http://api.invalid/api/v1/listings?limit=20&q=Java&type=BUY&cursor=next");
 });
 it("QA search preserves loaded results on page failure and retries only the cursor page",async()=>{
  const {model,search}=fixture();search.mockResolvedValueOnce({items:[card(1)],nextCursor:"next"});model.open({query:"Java",type:"SELL"});await vi.waitFor(()=>expect(model.getSnapshot().status).toBe("ready"));
@@ -58,10 +61,18 @@ it("QA detail amount and lifecycle labels preserve null budget and distinct comp
  expect(detailAmount({...detail(1),type:"BUY",price:null,budget:null})).toBe("Chưa khai báo ngân sách");expect(detailAmount({...detail(1),type:"EXCHANGE",price:null,exchangeWanted:"Books"})).toContain("Books");
  expect(detailStatus({...detail(1),lifecycle:{status:"COMPLETED",completion:"SOLD"}})).toBe("Đã bán");expect(detailStatus({...detail(1),lifecycle:{status:"COMPLETED",completion:"FOUND"}})).toBe("Đã tìm được");expect(detailStatus({...detail(1),lifecycle:{status:"COMPLETED",completion:"EXCHANGED"}})).toBe("Đã trao đổi");expect(detailStatus({...detail(1),lifecycle:{status:"CLOSED",completion:null}})).toBe("Đã đóng");
 });
-it("QA detail repository fails closed without a public API and model separates missing/forbidden/network errors",async()=>{
- const model=createListingDetailModel(createListingDetailRepository());await model.load(id(1));expect(model.getSnapshot()).toMatchObject({status:"unavailable",listing:null});
+it("QA detail repository reads the public endpoint and maps 404/403; model separates missing/forbidden/network errors",async()=>{
+ const wire={id:id(1),type:"SELL",title:"Fixture detail",description:"Fixture description",images:[],category:{id:id(1),name:"Books"},area:{id:id(2),name:"Area"},owner:{id:id(20),displayName:"Owner",avatarUrl:null},lifecycle:{status:"OPEN",completion:null},price:100,budget:null,exchangeWanted:null,condition:"USED_GOOD",createdAt:"2026-12-06T00:00:00.000Z",updatedAt:"2026-12-06T00:00:00.000Z"};
+ const request=vi.fn<typeof fetch>(async ()=>new Response(JSON.stringify({listing:wire}),{status:200}));
+ const repo=createListingDetailRepository("http://api.invalid/",request as typeof fetch);
+ expect(await repo.get(id(1))).toMatchObject({id:id(1),type:"SELL",price:100,lifecycle:{status:"OPEN",completion:null}});
+ expect(request.mock.calls[0]?.[0]).toBe(`http://api.invalid/api/v1/listings/${id(1)}`);
+ request.mockResolvedValueOnce(new Response(JSON.stringify({error:{code:"NOT_FOUND",message:"x",requestId:"r"}}),{status:404}));
+ await expect(repo.get(id(1))).rejects.toMatchObject({code:"NOT_FOUND"});
+ request.mockResolvedValueOnce(new Response(JSON.stringify({error:{code:"FORBIDDEN",message:"x",requestId:"r"}}),{status:403}));
+ await expect(repo.get(id(1))).rejects.toMatchObject({code:"FORBIDDEN"});
  const get=vi.fn(async()=>detail(1));const fixture=createListingDetailModel({get});for(const [code,status] of [["NOT_FOUND","not-found"],["FORBIDDEN","forbidden"],["REMOVED","removed"]] as const){get.mockRejectedValueOnce(new ListingDetailError(code,"fixture"));await fixture.load(id(1));expect(fixture.getSnapshot()).toMatchObject({status,listing:null});}
- get.mockResolvedValueOnce(detail(2));await fixture.load(id(1));expect(fixture.getSnapshot()).toMatchObject({status:"error",listing:null});model.dispose();fixture.dispose();
+ get.mockResolvedValueOnce(detail(2));await fixture.load(id(1));expect(fixture.getSnapshot()).toMatchObject({status:"error",listing:null});fixture.dispose();
 });
 it("QA leaving detail during pending contact recheck invalidates the old lease",async()=>{
  const late=deferred<PublicListingDetail>();const get=vi.fn(async()=>detail(1));const model=createListingDetailModel({get});await model.load(id(1));get.mockReturnValueOnce(late.promise);const checking=model.recheck(id(1));model.reset();late.resolve(detail(1));expect(await checking).toBe(false);expect(model.getSnapshot()).toMatchObject({status:"idle",id:"",listing:null});model.dispose();

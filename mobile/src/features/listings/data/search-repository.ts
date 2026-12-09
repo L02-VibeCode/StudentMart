@@ -2,10 +2,7 @@ import type { SearchRepository } from "../business/search-model";
 import { createHomeRepository } from "./home-repository";
 import { fetchPublicJson, parseLookup, parsePublicListingPage } from "./public-listing-api";
 
-/**
- * T07 scope: catalog lookups and keyword search on `GET /api/v1/listings`.
- * Filter query parameters (type/category/area/price) are added by T08, stacked on this branch.
- */
+/** Catalog lookups plus the public search endpoint (`GET /api/v1/listings`). */
 export function createSearchRepository(origin: string, request: typeof fetch = fetch): SearchRepository {
   const base = origin.replace(/\/$/, "");
   return {
@@ -28,6 +25,16 @@ export function createSearchRepository(origin: string, request: typeof fetch = f
       const params = new URLSearchParams({ limit: "20" });
       const term = query.query.trim();
       if (term) params.set("q", term);
+      const filters = query.filters;
+      if (filters.type !== "ALL") params.set("type", filters.type);
+      if (filters.categoryId) params.set("categoryId", filters.categoryId);
+      if (filters.areaId) params.set("areaId", filters.areaId);
+      // Backend contract: minPrice/maxPrice filter SELL price only. Sending them for
+      // another type silently narrows or empties the result set, so never send them.
+      if (filters.type === "SELL") {
+        if (filters.min !== null) params.set("minPrice", String(filters.min));
+        if (filters.max !== null) params.set("maxPrice", String(filters.max));
+      }
       if (cursor) params.set("cursor", cursor);
       const body = await fetchPublicJson(request, `${base}/api/v1/listings?${params.toString()}`);
       return parsePublicListingPage(body);

@@ -25,12 +25,14 @@ export function createSearchModel(repository: SearchRepository) {
     } catch (error) { if (n === generation) update(append ? { pageError: true } : { status: error instanceof HomeUnavailableError ? "unavailable" : "error" }); }
     finally { if (n === generation) update({ loadingMore: false }); }
   };
-  const apply = (query: string, filters: SearchFilters) => { update({ query: query.trim().slice(0, 120), input: query.slice(0, 120), filters: { ...filters }, items: [], total: undefined, nextCursor: null, scrollOffset: 0 }); void load(); };
+  // minPrice/maxPrice are a SELL-price filter in the API contract; keep other types free of price.
+  const normalize = (filters: SearchFilters): SearchFilters => filters.type === "SELL" ? { ...filters } : { ...filters, min: null, max: null };
+  const apply = (query: string, filters: SearchFilters) => { update({ query: query.trim().slice(0, 120), input: query.slice(0, 120), filters: normalize(filters), items: [], total: undefined, nextCursor: null, scrollOffset: 0 }); void load(); };
   return {
     getSnapshot: () => state, subscribe(fn: () => void) { listeners.add(fn); return () => { listeners.delete(fn); }; },
     open(intent: HomeSearchIntent) { const q = searchFromHome(intent); apply(q.query, q.filters); },
     setInput(input: string) { update({ input: input.slice(0, 120) }); }, submit() { apply(state.input, state.filters); }, clearQuery() { apply("", state.filters); },
-    applyFilters(filters: SearchFilters) { apply(state.query, filters); }, selectType(type: SearchType) { apply(state.query, { ...state.filters, type, ...(type === "EXCHANGE" ? { min: null, max: null } : {}) }); },
+    applyFilters(filters: SearchFilters) { apply(state.query, filters); }, selectType(type: SearchType) { apply(state.query, { ...state.filters, type }); },
     rememberScroll(scrollOffset: number) { if (Number.isFinite(scrollOffset)) state = { ...state, scrollOffset: Math.max(0, scrollOffset) }; },
     async loadCatalog() { const n = ++catalogGeneration; update({ catalogStatus: "loading" }); try { const catalog = await repository.catalog(); if (n === catalogGeneration) update({ catalog, catalogStatus: "ready" }); } catch { if (n === catalogGeneration) update({ catalogStatus: "error" }); } },
     refresh: () => load(), loadMore: () => load(true), dispose() { generation++; catalogGeneration++; listeners.clear(); },
@@ -42,7 +44,8 @@ export function filterFields(filters: SearchFilters): FilterFields { return { ..
 export function validateFilterFields(fields: FilterFields, catalog: SearchCatalog): { filters?: SearchFilters; errors: Record<string, string> } {
   const errors: Record<string, string> = {};
   const parse = (field: "min" | "max") => { const text = fields[field].trim(); if (!text) return null; const value = Number(text); if (!/^\d+$/.test(text) || !Number.isSafeInteger(value) || value < 0) { errors[field] = "Nhập số nguyên VND không âm, trong giới hạn an toàn."; return null; } return value; };
-  const min = fields.type === "EXCHANGE" ? null : parse("min"), max = fields.type === "EXCHANGE" ? null : parse("max");
+  const priceAllowed = fields.type === "SELL";
+  const min = priceAllowed ? parse("min") : null, max = priceAllowed ? parse("max") : null;
   if (min !== null && max !== null && min > max) errors.max = "Giá tối đa phải lớn hơn hoặc bằng giá tối thiểu.";
   if (!["ALL", "SELL", "BUY", "EXCHANGE"].includes(fields.type)) errors.type = "Loại tin không hợp lệ.";
   if (fields.categoryId && !catalog.categories.some(c => c.id === fields.categoryId)) errors.categoryId = "Danh mục không còn hợp lệ. Hãy chọn lại.";
