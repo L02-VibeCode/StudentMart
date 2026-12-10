@@ -59,6 +59,20 @@ it("formats price, nullable budget, exchange and all lifecycle outcomes without 
   expect(detailStatus({ ...item, lifecycle: { status: "REMOVED", completion: null } })).toBe("Đã gỡ");
   expect(detailPostedAt("invalid")).not.toContain("NaN"); expect(detailPostedAt(item.createdAt, Date.parse(item.createdAt) + 15 * 60000)).toBe("Đăng 15 phút trước");
 });
-it("production repository explicitly remains unavailable until public detail exists", async () => {
-  await expect(createListingDetailRepository().get(fixture().id)).rejects.toMatchObject({ code: "UNAVAILABLE" });
+it("production repository reads the public detail endpoint and rejects a mismatched identity", async () => {
+  const id = "00000000-0000-4000-8000-000000000001";
+  const wire = {
+    id, type: "SELL", title: "Fixture listing", description: "Fixture description", images: [],
+    category: { id: "00000000-0000-4000-8000-000000000010", name: "Books" },
+    area: { id: "00000000-0000-4000-8000-000000000011", name: "Dormitory" },
+    owner: { id: "00000000-0000-4000-8000-000000000020", displayName: "Owner", avatarUrl: null },
+    lifecycle: { status: "OPEN", completion: null }, price: 85000, condition: "USED_GOOD",
+    createdAt: "2026-12-06T10:00:00.000Z", updatedAt: "2026-12-06T10:00:00.000Z",
+  };
+  const request = vi.fn<typeof fetch>(async () => new Response(JSON.stringify({ listing: wire }), { status: 200 }));
+  const repository = createListingDetailRepository("http://api.invalid/", request as unknown as typeof fetch);
+  expect(await repository.get(id)).toMatchObject({ id, type: "SELL", title: "Fixture listing", price: 85000, budget: null, condition: "USED_GOOD" });
+  expect(request.mock.calls[0][0]).toBe(`http://api.invalid/api/v1/listings/${id}`);
+  const mismatched = vi.fn(async () => new Response(JSON.stringify({ listing: { ...wire, id: "00000000-0000-4000-8000-000000000002" } }), { status: 200 }));
+  await expect(createListingDetailRepository("http://api.invalid", mismatched as unknown as typeof fetch).get(id)).rejects.toThrow();
 });

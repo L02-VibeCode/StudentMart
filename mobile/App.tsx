@@ -49,21 +49,31 @@ import { AuthButton, AuthLayout } from "./src/features/auth/presentation/auth-co
 import { createSessionNavigation } from "./src/navigation/session-navigation";
 import { unavailableListings } from "./src/features/listings/business/listing-gateway";
 
-import type { LoginInput } from "./src/features/auth/business/auth";
+import { AuthError, type LoginInput } from "./src/features/auth/business/auth";
 import { createAccountLogoutResources } from "./src/features/auth/business/account-logout-resources";
 import { createProfileRepository } from "./src/features/profile/data/profile-repository";
 import { createProfileModel } from "./src/features/profile/business/profile-model";
 
 const home = createHomeModel(createHomeRepository(API_URL));
 const search = createSearchModel(createSearchRepository(API_URL));
-const detail = createListingDetailModel(createListingDetailRepository());
+const detailRepository = createListingDetailRepository(API_URL);
+const detail = createListingDetailModel(detailRepository);
 const register = createRegistrationApi(API_URL);
 // Future account-scoped cache/chat/push adapters register here; public data stays outside this registry.
 const accountResources = createAccountLogoutResources();
 const auth = createAuthCoordinator(createAuthApi(API_URL), credentialStore, Date.now, accountResources);
 const listingCreateRepository = createListingCreateRepository(API_URL, auth);
 // The session is checked by runPrivate; catalog availability is real, not a fake create success.
-const navigation = createSessionNavigation(auth, { ...unavailableListings, async checkCreate() { await listingCreateRepository.catalog(); } });
+// Contact intent re-reads the public listing before login; chat itself is still a separate task.
+const navigation = createSessionNavigation(auth, {
+  ...unavailableListings,
+  async get(id) {
+    const listing = await detailRepository.get(id);
+    return { id: listing.id, title: listing.title, description: listing.description, open: listing.lifecycle.status === "OPEN" };
+  },
+  async checkContact() { throw new AuthError("DOMAIN_UNAVAILABLE", "Tính năng nhắn tin chưa sẵn sàng trong phiên bản này."); },
+  async checkCreate() { await listingCreateRepository.catalog(); },
+});
 function openSearch(intent:HomeSearchIntent) {search.open(intent);navigation.openHomeSearch(intent);}
 const avatar = createAvatarModel(createNativeAvatarRepository(API_URL, auth), auth, pickAvatar);
 const profileEdit = createProfileEditModel(createProfileEditRepository(API_URL, auth), auth);
