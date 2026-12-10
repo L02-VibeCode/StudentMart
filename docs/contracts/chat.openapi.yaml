@@ -1,0 +1,958 @@
+openapi: 3.0.3
+info:
+  title: StudentMart Chat API Contract
+  version: 0.1.0
+  description: "Conversation and message API for T10. Chat uses REST and polling, no socket or push. Every route requires
+    a Bearer session and answers with Cache-Control: no-store. The actor always comes from the session; the server never
+    accepts senderId, ownerId or accountId from the client. One conversation exists per listing and initiator. A new
+    conversation can only start from an OPEN listing; an existing conversation keeps working after the listing is CLOSED
+    or COMPLETED, and becomes read-only once the listing is REMOVED. Unread count of a participant is lastSeq minus
+    lastReadSeq. Sending a message also marks every earlier message as read for the sender. Mobile usage: while a
+    conversation screen is open, poll GET /conversations/{id}/messages?after=<largest seq shown>; reload the inbox and
+    unread-count when the screen gains focus; merge a pending bubble with the server message through clientMessageId,
+    which equals the Idempotency-Key used to send it."
+servers:
+  - url: http://localhost:3000/api/v1
+    description: Development; device uses backend LAN origin.
+tags:
+  - name: Chat
+    description: Conversations between a listing owner and an interested member.
+security:
+  - bearerSession: []
+paths:
+  /conversations:
+    post:
+      operationId: openConversation
+      tags:
+        - Chat
+      summary: Create or return the caller conversation for a listing.
+      description: Returns the existing conversation of the caller for this listing whatever the listing status is. A new
+        conversation needs an OPEN listing that the caller does not own. Concurrent calls still produce exactly one
+        conversation.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateConversationRequest"
+      responses:
+        "200":
+          description: Existing conversation returned.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatConversationResponse"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Private data; do not cache.
+        "201":
+          description: New conversation created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatConversationResponse"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Private data; do not cache.
+        "400":
+          description: "VALIDATION_ERROR: listingId is missing or not a uuid, or extra fields were sent."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatErrorEnvelope"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Private data; do not cache.
+        "401":
+          description: UNAUTHENTICATED or SESSION_EXPIRED.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatErrorEnvelope"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Private data; do not cache.
+        "403":
+          description: FORBIDDEN for a restricted caller; INTERACTION_BLOCKED when the two accounts may not interact.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatErrorEnvelope"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Private data; do not cache.
+        "404":
+          description: "NOT_FOUND: the listing does not exist, or it is REMOVED and the caller has no conversation for it."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatErrorEnvelope"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Private data; do not cache.
+        "409":
+          description: OWN_LISTING when the caller owns the listing; LISTING_NOT_OPEN when the listing is CLOSED or COMPLETED and
+            no conversation exists yet.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatErrorEnvelope"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Private data; do not cache.
+        default:
+          description: Safe error envelope; never contains message text, tokens or email.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatErrorEnvelope"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Private data; do not cache.
+    get:
+      operationId: listConversations
+      tags:
+        - Chat
+      summary: Inbox of the caller.
+      description: Only conversations that have at least one message are listed, newest message first. Pass nextCursor back as
+        cursor to load the next page; the cursor is opaque and bound to the caller.
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 1024
+      responses:
+        "200":
+          description: One inbox page.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatConversationPage"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Private data; do not cache.
+        "400":
+          description: VALIDATION_ERROR for a bad limit or unknown parameter; INVALID_CURSOR for a tampered or foreign cursor.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatErrorEnvelope"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Private data; do not cache.
+        "401":
+          description: UNAUTHENTICATED or SESSION_EXPIRED.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatErrorEnvelope"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Private data; do not cache.
+        default:
+          description: Safe error envelope; never contains message text, tokens or email.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatErrorEnvelope"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Private data; do not cache.
+  /conversations/unread-count:
+    get:
+      operationId: countUnreadMessages
+      tags:
+        - Chat
+      summary: Total unread messages across all conversations of the caller, for the navigation badge.
+      responses:
+        "200":
+          description: Unread total.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatUnreadCount"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Private data; do not cache.
+        "401":
+          description: UNAUTHENTICATED or SESSION_EXPIRED.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatErrorEnvelope"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Private data; do not cache.
+        default:
+          description: Safe error envelope; never contains message text, tokens or email.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatErrorEnvelope"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Private data; do not cache.
+  /conversations/{conversationId}:
+    get:
+      operationId: getConversation
+      tags:
+        - Chat
+      summary: One conversation of the caller, including a conversation without messages.
+      parameters:
+        - name: conversationId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Conversation id. Callers who are not one of the two participants get 403 FORBIDDEN, including
+            administrators and malformed ids.
+      responses:
+        "200":
+          description: Conversation.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatConversationResponse"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Private data; do not cache.
+        "401":
+          description: UNAUTHENTICATED or SESSION_EXPIRED.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatErrorEnvelope"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Private data; do not cache.
+        "403":
+          description: "FORBIDDEN: the caller is not a participant of this conversation, or the account is restricted."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatErrorEnvelope"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Private data; do not cache.
+        default:
+          description: Safe error envelope; never contains message text, tokens or email.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatErrorEnvelope"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Private data; do not cache.
+  /conversations/{conversationId}/messages:
+    get:
+      operationId: listConversationMessages
+      tags:
+        - Chat
+      summary: Messages of a conversation; items are always ordered oldest to newest.
+      description: "Without before or after: the newest messages; nextCursor is the smallest seq of the page when older
+        messages exist, else null; load older pages with before=nextCursor. before=<seq>: messages with a smaller seq,
+        same nextCursor rule. after=<seq>: messages with a larger seq, for polling; nextCursor is the largest seq of the
+        page when newer messages remain, else null; call again at once with after=nextCursor. before and after cannot be
+        combined."
+      parameters:
+        - name: conversationId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Conversation id. Callers who are not one of the two participants get 403 FORBIDDEN, including
+            administrators and malformed ids.
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+        - name: before
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 2147483647
+          description: Return messages older than this seq.
+        - name: after
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 2147483647
+          description: Return messages newer than this seq; use 0 to read from the first message.
+      responses:
+        "200":
+          description: One message page.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatMessagePage"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Private data; do not cache.
+        "400":
+          description: "VALIDATION_ERROR: invalid limit or seq, unknown parameter, or both before and after."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatErrorEnvelope"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Private data; do not cache.
+        "401":
+          description: UNAUTHENTICATED or SESSION_EXPIRED.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatErrorEnvelope"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Private data; do not cache.
+        "403":
+          description: "FORBIDDEN: the caller is not a participant of this conversation, or the account is restricted."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatErrorEnvelope"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Private data; do not cache.
+        default:
+          description: Safe error envelope; never contains message text, tokens or email.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatErrorEnvelope"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Private data; do not cache.
+    post:
+      operationId: sendChatMessage
+      tags:
+        - Chat
+      summary: Send a text message.
+      description: "Idempotent per sender and Idempotency-Key: repeating the same key with the same text returns the stored
+        message with 201 and Idempotency-Replayed true; the same key with another text is 409 IDEMPOTENCY_CONFLICT.
+        Messages of one conversation get consecutive seq values without gaps. Sending marks all earlier messages as read
+        for the sender."
+      parameters:
+        - name: conversationId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Conversation id. Callers who are not one of the two participants get 403 FORBIDDEN, including
+            administrators and malformed ids.
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Client-generated uuid for this message. It is echoed back as clientMessageId. Reuse it when retrying an
+            ambiguous failure.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SendChatMessageRequest"
+      responses:
+        "201":
+          description: Message stored, or replayed for a repeated key.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatMessageResponse"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Private data; do not cache.
+            Idempotency-Replayed:
+              schema:
+                type: string
+                enum:
+                  - "true"
+                  - "false"
+              description: true when the response replays a message stored by an earlier request with the same key.
+        "400":
+          description: "VALIDATION_ERROR: empty or too long text, missing or malformed Idempotency-Key, or extra fields."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatErrorEnvelope"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Private data; do not cache.
+        "401":
+          description: UNAUTHENTICATED or SESSION_EXPIRED.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatErrorEnvelope"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Private data; do not cache.
+        "403":
+          description: FORBIDDEN when the caller is not a participant or is restricted; INTERACTION_BLOCKED when the two accounts
+            may not interact.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatErrorEnvelope"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Private data; do not cache.
+        "409":
+          description: IDEMPOTENCY_CONFLICT when the key was used with another text; CONVERSATION_READ_ONLY when the listing was
+            removed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatErrorEnvelope"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Private data; do not cache.
+        default:
+          description: Safe error envelope; never contains message text, tokens or email.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatErrorEnvelope"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Private data; do not cache.
+  /conversations/{conversationId}/read:
+    post:
+      operationId: markConversationRead
+      tags:
+        - Chat
+      summary: Mark messages up to seq as read.
+      description: The read position never moves backwards and is capped at the latest seq of the conversation.
+      parameters:
+        - name: conversationId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Conversation id. Callers who are not one of the two participants get 403 FORBIDDEN, including
+            administrators and malformed ids.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MarkConversationReadRequest"
+      responses:
+        "200":
+          description: Remaining unread count of this conversation for the caller.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatConversationUnread"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Private data; do not cache.
+        "400":
+          description: "VALIDATION_ERROR: seq is missing, negative, not an integer, or extra fields were sent."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatErrorEnvelope"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Private data; do not cache.
+        "401":
+          description: UNAUTHENTICATED or SESSION_EXPIRED.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatErrorEnvelope"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Private data; do not cache.
+        "403":
+          description: "FORBIDDEN: the caller is not a participant of this conversation, or the account is restricted."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatErrorEnvelope"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Private data; do not cache.
+        default:
+          description: Safe error envelope; never contains message text, tokens or email.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatErrorEnvelope"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Private data; do not cache.
+components:
+  securitySchemes:
+    bearerSession:
+      type: http
+      scheme: bearer
+      description: Existing opaque Account session, not JWT; never put token in URI.
+  schemas:
+    ChatErrorEnvelope:
+      type: object
+      additionalProperties: false
+      required:
+        - error
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          required:
+            - code
+            - message
+            - requestId
+          properties:
+            code:
+              type: string
+              enum:
+                - VALIDATION_ERROR
+                - UNAUTHENTICATED
+                - SESSION_EXPIRED
+                - FORBIDDEN
+                - NOT_FOUND
+                - INVALID_CURSOR
+                - OWN_LISTING
+                - LISTING_NOT_OPEN
+                - CONVERSATION_READ_ONLY
+                - INTERACTION_BLOCKED
+                - IDEMPOTENCY_CONFLICT
+                - PAYLOAD_TOO_LARGE
+                - UNSUPPORTED_MEDIA_TYPE
+                - SERVICE_UNAVAILABLE
+                - INTERNAL_ERROR
+            message:
+              type: string
+              minLength: 1
+              maxLength: 500
+            requestId:
+              type: string
+              minLength: 1
+              maxLength: 128
+            fields:
+              type: object
+              additionalProperties:
+                type: string
+    CreateConversationRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - listingId
+      properties:
+        listingId:
+          type: string
+          format: uuid
+    SendChatMessageRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - text
+      properties:
+        text:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          description: Plain text, trimmed by the server; 1-2000 Unicode code points after trimming.
+    MarkConversationReadRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - seq
+      properties:
+        seq:
+          type: integer
+          minimum: 0
+          maximum: 2147483647
+    ChatListingSummary:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - type
+        - title
+        - status
+        - thumbnailUrl
+      properties:
+        id:
+          type: string
+          format: uuid
+        type:
+          type: string
+          enum:
+            - SELL
+            - BUY
+            - EXCHANGE
+        title:
+          type: string
+          minLength: 1
+          maxLength: 120
+        status:
+          type: string
+          enum:
+            - OPEN
+            - COMPLETED
+            - CLOSED
+            - REMOVED
+        thumbnailUrl:
+          type: string
+          format: uri
+          pattern: ^https://
+          nullable: true
+          description: First listing image, or null.
+    ChatCounterpart:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - displayName
+        - avatarUrl
+      description: Public profile of the other participant only; never email.
+      properties:
+        id:
+          type: string
+          format: uuid
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 100
+        avatarUrl:
+          type: string
+          format: uri
+          pattern: ^https://
+          nullable: true
+    ChatConversation:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - listing
+        - counterpart
+        - myRole
+        - lastMessage
+        - unreadCount
+        - canSend
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        listing:
+          $ref: "#/components/schemas/ChatListingSummary"
+        counterpart:
+          $ref: "#/components/schemas/ChatCounterpart"
+        myRole:
+          type: string
+          enum:
+            - OWNER
+            - INITIATOR
+        lastMessage:
+          type: object
+          nullable: true
+          additionalProperties: false
+          required:
+            - seq
+            - senderId
+            - text
+            - createdAt
+          properties:
+            seq:
+              type: integer
+              minimum: 1
+              maximum: 2147483647
+            senderId:
+              type: string
+              format: uuid
+            text:
+              type: string
+              minLength: 1
+              maxLength: 2000
+              description: Plain text, trimmed by the server; 1-2000 Unicode code points after trimming.
+            createdAt:
+              type: string
+              format: date-time
+        unreadCount:
+          type: integer
+          minimum: 0
+        canSend:
+          type: boolean
+          description: false when the listing is REMOVED or the two accounts may not interact.
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    ChatConversationResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - conversation
+      properties:
+        conversation:
+          $ref: "#/components/schemas/ChatConversation"
+    ChatConversationPage:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+        - nextCursor
+      properties:
+        items:
+          type: array
+          maxItems: 50
+          items:
+            $ref: "#/components/schemas/ChatConversation"
+        nextCursor:
+          type: string
+          maxLength: 1024
+          nullable: true
+    ChatMessage:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - conversationId
+        - seq
+        - senderId
+        - text
+        - createdAt
+        - clientMessageId
+      properties:
+        id:
+          type: string
+          format: uuid
+        conversationId:
+          type: string
+          format: uuid
+        seq:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+        senderId:
+          type: string
+          format: uuid
+        text:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          description: Plain text, trimmed by the server; 1-2000 Unicode code points after trimming.
+        createdAt:
+          type: string
+          format: date-time
+        clientMessageId:
+          type: string
+          format: uuid
+          nullable: true
+          description: Idempotency-Key used by the sender. Only set on messages sent by the caller; null on messages of the other
+            participant.
+    ChatMessageResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - message
+      properties:
+        message:
+          $ref: "#/components/schemas/ChatMessage"
+    ChatMessagePage:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+        - nextCursor
+      properties:
+        items:
+          type: array
+          maxItems: 50
+          items:
+            $ref: "#/components/schemas/ChatMessage"
+        nextCursor:
+          type: string
+          pattern: ^[0-9]+$
+          nullable: true
+          description: A seq as a string; see the operation description for before or after usage.
+    ChatUnreadCount:
+      type: object
+      additionalProperties: false
+      required:
+        - total
+      properties:
+        total:
+          type: integer
+          minimum: 0
+    ChatConversationUnread:
+      type: object
+      additionalProperties: false
+      required:
+        - unreadCount
+      properties:
+        unreadCount:
+          type: integer
+          minimum: 0
