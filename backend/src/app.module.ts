@@ -2,6 +2,7 @@ import { Module, type DynamicModule } from "@nestjs/common";
 import { TypeOrmModule } from "@nestjs/typeorm";
 import { AccountsModule } from "./modules/accounts/accounts.module";
 import { AuthModule } from "./modules/auth/auth.module";
+import { ChatModule } from "./modules/chat/chat.module";
 import { HealthController } from "./modules/health/presentation/health.controller";
 import { ListingsModule } from "./modules/listings/listings.module";
 import type { AppConfig } from "./shared/config/env";
@@ -18,6 +19,7 @@ export class AppModule {
             AccountsModule,
             AuthModule.register(config),
             ListingsModule.register(config),
+            ChatModule.register(config),
           ]
         : [],
     };

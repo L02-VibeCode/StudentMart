@@ -25,6 +25,10 @@ export function sendApiError(error: unknown, request: FastifyRequest, reply: Fas
         : error.code === "INVALID_CURSOR" ? "Invalid listing cursor."
         : error.code === "CATALOG_CODE_TAKEN" ? "Mã trường đã tồn tại."
         : error.code === "CATALOG_IN_USE" ? "Không thể xóa trường đang được hồ sơ sử dụng."
+        : error.code === "OWN_LISTING" ? "Không thể liên hệ tin của chính bạn."
+        : error.code === "LISTING_NOT_OPEN" ? "Tin không còn mở để bắt đầu hội thoại."
+        : error.code === "CONVERSATION_READ_ONLY" ? "Hội thoại chỉ còn xem được."
+        : error.code === "INTERACTION_BLOCKED" ? "Không thể liên hệ người dùng này."
         : error.code === "NOT_FOUND" ? "Không tìm thấy dữ liệu."
         : error.code === "INVALID_CREDENTIALS" ? "Email hoặc mật khẩu không đúng."
         : error.code === "FORBIDDEN" ? "Tài khoản không được phép truy cập."
@@ -38,7 +42,7 @@ export function sendApiError(error: unknown, request: FastifyRequest, reply: Fas
       fields = {};
       for (const issue of error.issues) {
         const name = String(issue.path[0] ?? "body");
-        fields[["email", "password", "displayName", "bio", "declaredSchoolId", "areaId", "code", "name", "title", "description", "type", "categoryId", "mediaIds", "price", "budget", "condition", "exchangeWanted", "expectedVersion", "action", "cursor", "limit", "status"].includes(name) ? name : "body"] = "Thông tin chưa hợp lệ.";
+        fields[["email", "password", "displayName", "bio", "declaredSchoolId", "areaId", "code", "name", "title", "description", "type", "categoryId", "mediaIds", "price", "budget", "condition", "exchangeWanted", "expectedVersion", "action", "cursor", "limit", "status", "listingId", "text", "seq", "before", "after"].includes(name) ? name : "body"] = "Thông tin chưa hợp lệ.";
       }
     } else if (error instanceof EmailAlreadyExistsError) {
       status = 409;
