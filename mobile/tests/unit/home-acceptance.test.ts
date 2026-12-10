@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { createHomeModel, featuredCategories, listingAmount, HomeUnavailableError, type HomeRepository, type HomeListingType, type PublicListingCard } from "../../src/features/listings/business/home-model";
+import { createHomeModel, featuredCategories, listingAmount, type HomeRepository, type HomeListingType, type PublicListingCard } from "../../src/features/listings/business/home-model";
 import { createHomeRepository } from "../../src/features/listings/data/home-repository";
 import { deferred } from "../support/auth-fixtures";
 
@@ -80,17 +80,32 @@ it("renders missing BUY budget and EXCHANGE intent without inventing a zero pric
   expect(listingAmount(card("exchange", "EXCHANGE"))).toBe("Trao đổi");
 });
 
-it("loads only the implemented catalog route and reports the missing public feed honestly", async () => {
-  const request = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(JSON.stringify({ items: [{ id: "00000000-0000-4000-8000-000000000001", code: "BOOKS", name: "Sách" }] }), { status: 200 }));
+it("loads the public listing feed from the real endpoint, maps cards and carries the opaque cursor", async () => {
+  const wire = {
+    id: "00000000-0000-4000-8000-000000000010", type: "SELL", title: "Giáo trình Giải tích 1",
+    category: { id: "00000000-0000-4000-8000-000000000001", name: "Sách" },
+    area: { id: "00000000-0000-4000-8000-000000000002", name: "Ký túc xá khu A" },
+    thumbnailUrl: "https://example.invalid/thumb.webp",
+    owner: { id: "00000000-0000-4000-8000-000000000020", displayName: "Minh", avatarUrl: null },
+    createdAt: "2026-12-06T00:00:00.000Z", price: 85000, condition: "USED_GOOD",
+  };
+  const request = vi.fn<typeof fetch>()
+    .mockResolvedValueOnce(new Response(JSON.stringify({ items: [wire], nextCursor: "cursor-2" }), { status: 200 }))
+    .mockResolvedValueOnce(new Response(JSON.stringify({ items: [wire], nextCursor: null }), { status: 200 }));
   const repo = createHomeRepository("http://api.invalid/", request as unknown as typeof fetch);
-  expect(await repo.categories()).toEqual([{ id: "00000000-0000-4000-8000-000000000001", code: "BOOKS", name: "Sách" }]);
-  expect(request.mock.calls[0][0]).toBe("http://api.invalid/api/v1/catalog/listing-categories");
-  await expect(repo.feed({ type: "SELL", cursor: null })).rejects.toBeInstanceOf(HomeUnavailableError);
-  expect(request).toHaveBeenCalledTimes(1);
-  const model = createHomeModel(repo);
-  await model.load();
-  expect(model.getSnapshot()).toMatchObject({ feedStatus: "unavailable", items: [], nextCursor: null });
-  model.dispose();
+  expect(await repo.feed({ type: "SELL", cursor: null })).toEqual({
+    items: [{ id: wire.id, type: "SELL", title: wire.title, coverUrl: wire.thumbnailUrl, price: 85000, budget: null, exchangeWanted: null, ownerName: "Minh", areaName: "Ký túc xá khu A", createdAt: wire.createdAt }],
+    nextCursor: "cursor-2",
+  });
+  expect(request.mock.calls[0][0]).toBe("http://api.invalid/api/v1/listings?type=SELL&limit=20");
+  await repo.feed({ type: "SELL", cursor: "cursor-2" });
+  expect(request.mock.calls[1][0]).toBe("http://api.invalid/api/v1/listings?type=SELL&limit=20&cursor=cursor-2");
+});
+
+it("rejects a malformed public page instead of rendering a partial feed", async () => {
+  const request = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(JSON.stringify({ items: [{ id: "not-a-uuid", type: "SELL", title: "Bad" }] }), { status: 200 }));
+  const repo = createHomeRepository("http://api.invalid/", request as unknown as typeof fetch);
+  await expect(repo.feed({ type: "SELL", cursor: null })).rejects.toThrow();
 });
 
 it("rejects malformed or duplicate catalog data instead of rendering ambiguous category shortcuts", async () => {
