@@ -32,6 +32,11 @@ validates('send message rejects injected sender', 'SendChatMessageRequest', { te
 validates('send message rejects injected owner', 'SendChatMessageRequest', { text: 'hi', ownerId: otherId }, false);
 validates('send message rejects empty text', 'SendChatMessageRequest', { text: '' }, false);
 validates('send message rejects text over 2000', 'SendChatMessageRequest', { text: 'x'.repeat(2001) }, false);
+// Same boundary set as backend/tests/unit/chat-validation.test.ts so the pattern agrees with the server trim.
+const acceptedText = [' ' + 'x'.repeat(2000) + ' ', '\u{1f600}'.repeat(2000), 'dòng 1\ndòng 2\n\n  dòng 3', '\t a \n'];
+const rejectedText = ['', '   \n\t ', 'x'.repeat(2001), '\u{1f600}'.repeat(2001), '\u0000', 'a\u0000b', ' \u0000 '];
+acceptedText.forEach((text, i) => validates(`send message accepts boundary text #${i}`, 'SendChatMessageRequest', { text }));
+rejectedText.forEach((text, i) => validates(`send message rejects boundary text #${i}`, 'SendChatMessageRequest', { text }, false));
 validates('send message does not use body as field name', 'SendChatMessageRequest', { body: 'hi' }, false);
 validates('mark read takes seq', 'MarkConversationReadRequest', { seq: 3 });
 validates('mark read rejects negative seq', 'MarkConversationReadRequest', { seq: -1 }, false);
@@ -95,12 +100,27 @@ test('chat: send message requires a uuid Idempotency-Key and reports replay', ()
   assert.equal(key.schema.format, 'uuid');
   assert.ok(send.responses['201'].headers['Idempotency-Replayed']);
   assert.ok(send.responses['409']);
+  for (const part of ['conversationId', 'senderId', 'clientMessageId', 'Idempotency-Key']) assert.ok(send.description.includes(part), part);
+});
+
+test('chat: inbox and unread-count declare 403 for a restricted account', () => {
+  for (const route of ['/conversations', '/conversations/unread-count']) {
+    const forbidden = document.paths[route].get.responses['403'];
+    assert.ok(forbidden, route);
+    assert.equal(forbidden.content['application/json'].schema.$ref, '#/components/schemas/ChatErrorEnvelope');
+    assert.ok(forbidden.headers['Cache-Control']);
+    assert.match(forbidden.description, /FORBIDDEN/);
+  }
 });
 
 test('chat: schemas are namespaced so Swagger merge keeps accounts and listings intact', () => {
-  for (const name of Object.keys(document.components.schemas)) {
-    assert.ok(!['ErrorEnvelope', 'OwnerSummary', 'Listing', 'ListingResponse'].includes(name), name);
+  const existing = new Set();
+  for (const file of ['accounts.openapi.yaml', 'listings.openapi.yaml']) {
+    const other = YAML.parse(fs.readFileSync(path.resolve(__dirname, '../../docs/contracts', file), 'utf8'));
+    for (const name of Object.keys(other.components.schemas)) existing.add(name);
   }
+  assert.ok(existing.size > 50, 'expected the accounts and listings schema sets');
+  for (const name of Object.keys(document.components.schemas)) assert.ok(!existing.has(name), name);
   assert.equal(document.components.parameters, undefined);
   assert.equal(document.components.responses, undefined);
 });

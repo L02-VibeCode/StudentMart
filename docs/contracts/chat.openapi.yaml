@@ -2,21 +2,20 @@ openapi: 3.0.3
 info:
   title: StudentMart Chat API Contract
   version: 0.1.0
-  description: "Conversation and message API for T10. Chat uses REST and polling, no socket or push. Every route requires
-    a Bearer session and answers with Cache-Control: no-store. The actor always comes from the session; the server never
-    accepts senderId, ownerId or accountId from the client. One conversation exists per listing and initiator. A new
-    conversation can only start from an OPEN listing; an existing conversation keeps working after the listing is CLOSED
-    or COMPLETED, and becomes read-only once the listing is REMOVED. Unread count of a participant is lastSeq minus
-    lastReadSeq. Sending a message also marks every earlier message as read for the sender. Mobile usage: while a
-    conversation screen is open, poll GET /conversations/{id}/messages?after=<largest seq shown>; reload the inbox and
-    unread-count when the screen gains focus; merge a pending bubble with the server message through clientMessageId,
-    which equals the Idempotency-Key used to send it."
+  description: 'API hội thoại và tin nhắn của T10. Chat dùng REST và polling, không có socket hay push. Mọi route yêu cầu
+    phiên Bearer và trả Cache-Control: no-store. Actor luôn lấy từ phiên; server không nhận senderId, ownerId hay
+    accountId từ client. Mỗi cặp tin đăng và người liên hệ có đúng một hội thoại. Hội thoại mới chỉ bắt đầu từ tin OPEN;
+    hội thoại đã có vẫn nhắn tiếp sau khi tin CLOSED hoặc COMPLETED, và chỉ còn xem được khi tin REMOVED. Số tin chưa
+    đọc của một thành viên là lastSeq trừ lastReadSeq. Gửi tin đồng nghĩa người gửi đã đọc mọi tin trước đó. Cách dùng
+    cho mobile: khi đang mở hội thoại, polling GET /conversations/{id}/messages?after=<seq lớn nhất đang hiển thị>; tải
+    lại inbox và unread-count khi màn hình được focus; gộp bong bóng "đang gửi" với tin của server bằng clientMessageId,
+    chính là Idempotency-Key đã dùng để gửi.'
 servers:
   - url: http://localhost:3000/api/v1
-    description: Development; device uses backend LAN origin.
+    description: Môi trường phát triển; thiết bị dùng địa chỉ LAN của backend.
 tags:
   - name: Chat
-    description: Conversations between a listing owner and an interested member.
+    description: Hội thoại giữa chủ tin và người quan tâm.
 security:
   - bearerSession: []
 paths:
@@ -25,10 +24,9 @@ paths:
       operationId: openConversation
       tags:
         - Chat
-      summary: Create or return the caller conversation for a listing.
-      description: Returns the existing conversation of the caller for this listing whatever the listing status is. A new
-        conversation needs an OPEN listing that the caller does not own. Concurrent calls still produce exactly one
-        conversation.
+      summary: Tạo hoặc trả về hội thoại của người gọi với một tin đăng.
+      description: Nếu người gọi đã có hội thoại với tin này thì trả hội thoại đó, bất kể trạng thái tin. Tạo mới cần tin OPEN
+        và người gọi không phải chủ tin. Nhiều request đồng thời vẫn chỉ tạo đúng một hội thoại.
       requestBody:
         required: true
         content:
@@ -37,7 +35,7 @@ paths:
               $ref: "#/components/schemas/CreateConversationRequest"
       responses:
         "200":
-          description: Existing conversation returned.
+          description: Trả về hội thoại đã có.
           content:
             application/json:
               schema:
@@ -48,9 +46,9 @@ paths:
                 type: string
                 enum:
                   - no-store
-              description: Private data; do not cache.
+              description: Dữ liệu riêng tư, không được cache.
         "201":
-          description: New conversation created.
+          description: Đã tạo hội thoại mới.
           content:
             application/json:
               schema:
@@ -61,9 +59,9 @@ paths:
                 type: string
                 enum:
                   - no-store
-              description: Private data; do not cache.
+              description: Dữ liệu riêng tư, không được cache.
         "400":
-          description: "VALIDATION_ERROR: listingId is missing or not a uuid, or extra fields were sent."
+          description: "VALIDATION_ERROR: thiếu listingId, listingId không phải uuid, hoặc có trường thừa."
           content:
             application/json:
               schema:
@@ -74,9 +72,9 @@ paths:
                 type: string
                 enum:
                   - no-store
-              description: Private data; do not cache.
+              description: Dữ liệu riêng tư, không được cache.
         "401":
-          description: UNAUTHENTICATED or SESSION_EXPIRED.
+          description: UNAUTHENTICATED hoặc SESSION_EXPIRED.
           content:
             application/json:
               schema:
@@ -87,9 +85,9 @@ paths:
                 type: string
                 enum:
                   - no-store
-              description: Private data; do not cache.
+              description: Dữ liệu riêng tư, không được cache.
         "403":
-          description: FORBIDDEN for a restricted caller; INTERACTION_BLOCKED when the two accounts may not interact.
+          description: FORBIDDEN khi tài khoản người gọi bị khóa; INTERACTION_BLOCKED khi hai tài khoản không được tương tác.
           content:
             application/json:
               schema:
@@ -100,9 +98,9 @@ paths:
                 type: string
                 enum:
                   - no-store
-              description: Private data; do not cache.
+              description: Dữ liệu riêng tư, không được cache.
         "404":
-          description: "NOT_FOUND: the listing does not exist, or it is REMOVED and the caller has no conversation for it."
+          description: "NOT_FOUND: tin không tồn tại, hoặc tin đã REMOVED mà người gọi chưa có hội thoại."
           content:
             application/json:
               schema:
@@ -113,10 +111,9 @@ paths:
                 type: string
                 enum:
                   - no-store
-              description: Private data; do not cache.
+              description: Dữ liệu riêng tư, không được cache.
         "409":
-          description: OWN_LISTING when the caller owns the listing; LISTING_NOT_OPEN when the listing is CLOSED or COMPLETED and
-            no conversation exists yet.
+          description: OWN_LISTING khi người gọi là chủ tin; LISTING_NOT_OPEN khi tin CLOSED hoặc COMPLETED và chưa có hội thoại.
           content:
             application/json:
               schema:
@@ -127,9 +124,9 @@ paths:
                 type: string
                 enum:
                   - no-store
-              description: Private data; do not cache.
+              description: Dữ liệu riêng tư, không được cache.
         default:
-          description: Safe error envelope; never contains message text, tokens or email.
+          description: Envelope lỗi an toàn; không chứa nội dung tin nhắn, token hay email.
           content:
             application/json:
               schema:
@@ -140,14 +137,14 @@ paths:
                 type: string
                 enum:
                   - no-store
-              description: Private data; do not cache.
+              description: Dữ liệu riêng tư, không được cache.
     get:
       operationId: listConversations
       tags:
         - Chat
-      summary: Inbox of the caller.
-      description: Only conversations that have at least one message are listed, newest message first. Pass nextCursor back as
-        cursor to load the next page; the cursor is opaque and bound to the caller.
+      summary: Inbox của người gọi.
+      description: Chỉ liệt kê hội thoại có ít nhất một tin, tin mới nhất trước. Truyền nextCursor vào cursor để tải trang
+        tiếp; cursor là chuỗi mờ, gắn với người gọi.
       parameters:
         - name: limit
           in: query
@@ -166,7 +163,7 @@ paths:
             maxLength: 1024
       responses:
         "200":
-          description: One inbox page.
+          description: Một trang inbox.
           content:
             application/json:
               schema:
@@ -177,9 +174,9 @@ paths:
                 type: string
                 enum:
                   - no-store
-              description: Private data; do not cache.
+              description: Dữ liệu riêng tư, không được cache.
         "400":
-          description: VALIDATION_ERROR for a bad limit or unknown parameter; INVALID_CURSOR for a tampered or foreign cursor.
+          description: VALIDATION_ERROR khi limit sai hoặc có tham số lạ; INVALID_CURSOR khi cursor bị sửa hoặc của người khác.
           content:
             application/json:
               schema:
@@ -190,9 +187,9 @@ paths:
                 type: string
                 enum:
                   - no-store
-              description: Private data; do not cache.
+              description: Dữ liệu riêng tư, không được cache.
         "401":
-          description: UNAUTHENTICATED or SESSION_EXPIRED.
+          description: UNAUTHENTICATED hoặc SESSION_EXPIRED.
           content:
             application/json:
               schema:
@@ -203,9 +200,22 @@ paths:
                 type: string
                 enum:
                   - no-store
-              description: Private data; do not cache.
+              description: Dữ liệu riêng tư, không được cache.
+        "403":
+          description: "FORBIDDEN: tài khoản của người gọi đã bị khóa đăng nhập."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatErrorEnvelope"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Dữ liệu riêng tư, không được cache.
         default:
-          description: Safe error envelope; never contains message text, tokens or email.
+          description: Envelope lỗi an toàn; không chứa nội dung tin nhắn, token hay email.
           content:
             application/json:
               schema:
@@ -216,16 +226,16 @@ paths:
                 type: string
                 enum:
                   - no-store
-              description: Private data; do not cache.
+              description: Dữ liệu riêng tư, không được cache.
   /conversations/unread-count:
     get:
       operationId: countUnreadMessages
       tags:
         - Chat
-      summary: Total unread messages across all conversations of the caller, for the navigation badge.
+      summary: Tổng số tin chưa đọc trên mọi hội thoại của người gọi, dùng cho badge thanh điều hướng.
       responses:
         "200":
-          description: Unread total.
+          description: Tổng số tin chưa đọc.
           content:
             application/json:
               schema:
@@ -236,9 +246,9 @@ paths:
                 type: string
                 enum:
                   - no-store
-              description: Private data; do not cache.
+              description: Dữ liệu riêng tư, không được cache.
         "401":
-          description: UNAUTHENTICATED or SESSION_EXPIRED.
+          description: UNAUTHENTICATED hoặc SESSION_EXPIRED.
           content:
             application/json:
               schema:
@@ -249,9 +259,22 @@ paths:
                 type: string
                 enum:
                   - no-store
-              description: Private data; do not cache.
+              description: Dữ liệu riêng tư, không được cache.
+        "403":
+          description: "FORBIDDEN: tài khoản của người gọi đã bị khóa đăng nhập."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatErrorEnvelope"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Dữ liệu riêng tư, không được cache.
         default:
-          description: Safe error envelope; never contains message text, tokens or email.
+          description: Envelope lỗi an toàn; không chứa nội dung tin nhắn, token hay email.
           content:
             application/json:
               schema:
@@ -262,13 +285,13 @@ paths:
                 type: string
                 enum:
                   - no-store
-              description: Private data; do not cache.
+              description: Dữ liệu riêng tư, không được cache.
   /conversations/{conversationId}:
     get:
       operationId: getConversation
       tags:
         - Chat
-      summary: One conversation of the caller, including a conversation without messages.
+      summary: Một hội thoại của người gọi, kể cả hội thoại chưa có tin.
       parameters:
         - name: conversationId
           in: path
@@ -276,11 +299,11 @@ paths:
           schema:
             type: string
             format: uuid
-          description: Conversation id. Callers who are not one of the two participants get 403 FORBIDDEN, including
-            administrators and malformed ids.
+          description: Id hội thoại. Người gọi không phải một trong hai thành viên nhận 403 FORBIDDEN, kể cả quản trị viên và id
+            sai dạng.
       responses:
         "200":
-          description: Conversation.
+          description: Hội thoại.
           content:
             application/json:
               schema:
@@ -291,9 +314,9 @@ paths:
                 type: string
                 enum:
                   - no-store
-              description: Private data; do not cache.
+              description: Dữ liệu riêng tư, không được cache.
         "401":
-          description: UNAUTHENTICATED or SESSION_EXPIRED.
+          description: UNAUTHENTICATED hoặc SESSION_EXPIRED.
           content:
             application/json:
               schema:
@@ -304,9 +327,9 @@ paths:
                 type: string
                 enum:
                   - no-store
-              description: Private data; do not cache.
+              description: Dữ liệu riêng tư, không được cache.
         "403":
-          description: "FORBIDDEN: the caller is not a participant of this conversation, or the account is restricted."
+          description: "FORBIDDEN: người gọi không phải thành viên hội thoại, hoặc tài khoản đã bị khóa đăng nhập."
           content:
             application/json:
               schema:
@@ -317,9 +340,9 @@ paths:
                 type: string
                 enum:
                   - no-store
-              description: Private data; do not cache.
+              description: Dữ liệu riêng tư, không được cache.
         default:
-          description: Safe error envelope; never contains message text, tokens or email.
+          description: Envelope lỗi an toàn; không chứa nội dung tin nhắn, token hay email.
           content:
             application/json:
               schema:
@@ -330,18 +353,17 @@ paths:
                 type: string
                 enum:
                   - no-store
-              description: Private data; do not cache.
+              description: Dữ liệu riêng tư, không được cache.
   /conversations/{conversationId}/messages:
     get:
       operationId: listConversationMessages
       tags:
         - Chat
-      summary: Messages of a conversation; items are always ordered oldest to newest.
-      description: "Without before or after: the newest messages; nextCursor is the smallest seq of the page when older
-        messages exist, else null; load older pages with before=nextCursor. before=<seq>: messages with a smaller seq,
-        same nextCursor rule. after=<seq>: messages with a larger seq, for polling; nextCursor is the largest seq of the
-        page when newer messages remain, else null; call again at once with after=nextCursor. before and after cannot be
-        combined."
+      summary: Tin nhắn của một hội thoại; items luôn xếp từ cũ đến mới.
+      description: "Không có before hay after: trả các tin mới nhất; nextCursor là seq nhỏ nhất của trang nếu còn tin cũ hơn,
+        nếu không là null; tải trang cũ hơn bằng before=nextCursor. before=<seq>: các tin có seq nhỏ hơn, cùng quy tắc
+        nextCursor. after=<seq>: các tin có seq lớn hơn, dùng để polling; nextCursor là seq lớn nhất của trang nếu còn
+        tin mới hơn, nếu không là null; gọi tiếp ngay với after=nextCursor. Không được truyền cùng lúc before và after."
       parameters:
         - name: conversationId
           in: path
@@ -349,8 +371,8 @@ paths:
           schema:
             type: string
             format: uuid
-          description: Conversation id. Callers who are not one of the two participants get 403 FORBIDDEN, including
-            administrators and malformed ids.
+          description: Id hội thoại. Người gọi không phải một trong hai thành viên nhận 403 FORBIDDEN, kể cả quản trị viên và id
+            sai dạng.
         - name: limit
           in: query
           required: false
@@ -366,7 +388,7 @@ paths:
             type: integer
             minimum: 0
             maximum: 2147483647
-          description: Return messages older than this seq.
+          description: Trả các tin cũ hơn seq này.
         - name: after
           in: query
           required: false
@@ -374,10 +396,10 @@ paths:
             type: integer
             minimum: 0
             maximum: 2147483647
-          description: Return messages newer than this seq; use 0 to read from the first message.
+          description: Trả các tin mới hơn seq này; dùng 0 để đọc từ tin đầu tiên.
       responses:
         "200":
-          description: One message page.
+          description: Một trang tin nhắn.
           content:
             application/json:
               schema:
@@ -388,9 +410,9 @@ paths:
                 type: string
                 enum:
                   - no-store
-              description: Private data; do not cache.
+              description: Dữ liệu riêng tư, không được cache.
         "400":
-          description: "VALIDATION_ERROR: invalid limit or seq, unknown parameter, or both before and after."
+          description: "VALIDATION_ERROR: limit hoặc seq sai, tham số lạ, hoặc truyền cả before và after."
           content:
             application/json:
               schema:
@@ -401,9 +423,9 @@ paths:
                 type: string
                 enum:
                   - no-store
-              description: Private data; do not cache.
+              description: Dữ liệu riêng tư, không được cache.
         "401":
-          description: UNAUTHENTICATED or SESSION_EXPIRED.
+          description: UNAUTHENTICATED hoặc SESSION_EXPIRED.
           content:
             application/json:
               schema:
@@ -414,9 +436,9 @@ paths:
                 type: string
                 enum:
                   - no-store
-              description: Private data; do not cache.
+              description: Dữ liệu riêng tư, không được cache.
         "403":
-          description: "FORBIDDEN: the caller is not a participant of this conversation, or the account is restricted."
+          description: "FORBIDDEN: người gọi không phải thành viên hội thoại, hoặc tài khoản đã bị khóa đăng nhập."
           content:
             application/json:
               schema:
@@ -427,9 +449,9 @@ paths:
                 type: string
                 enum:
                   - no-store
-              description: Private data; do not cache.
+              description: Dữ liệu riêng tư, không được cache.
         default:
-          description: Safe error envelope; never contains message text, tokens or email.
+          description: Envelope lỗi an toàn; không chứa nội dung tin nhắn, token hay email.
           content:
             application/json:
               schema:
@@ -440,16 +462,17 @@ paths:
                 type: string
                 enum:
                   - no-store
-              description: Private data; do not cache.
+              description: Dữ liệu riêng tư, không được cache.
     post:
       operationId: sendChatMessage
       tags:
         - Chat
-      summary: Send a text message.
-      description: "Idempotent per sender and Idempotency-Key: repeating the same key with the same text returns the stored
-        message with 201 and Idempotency-Replayed true; the same key with another text is 409 IDEMPOTENCY_CONFLICT.
-        Messages of one conversation get consecutive seq values without gaps. Sending marks all earlier messages as read
-        for the sender."
+      summary: Gửi một tin văn bản.
+      description: Idempotency theo bộ ba conversationId, senderId và clientMessageId. conversationId lấy từ path, senderId
+        lấy từ phiên, clientMessageId lấy từ header Idempotency-Key. Gửi lại cùng bộ ba với cùng nội dung sau khi cắt
+        khoảng trắng trả lại đúng tin đã lưu, vẫn 201 kèm Idempotency-Replayed true; cùng bộ ba nhưng nội dung khác trả
+        409 IDEMPOTENCY_CONFLICT. Cùng một key dùng ở hai hội thoại khác nhau tạo hai tin độc lập. Tin trong một hội
+        thoại có seq liên tiếp, không hở. Gửi tin đánh dấu mọi tin trước đó là đã đọc với người gửi.
       parameters:
         - name: conversationId
           in: path
@@ -457,16 +480,16 @@ paths:
           schema:
             type: string
             format: uuid
-          description: Conversation id. Callers who are not one of the two participants get 403 FORBIDDEN, including
-            administrators and malformed ids.
+          description: Id hội thoại. Người gọi không phải một trong hai thành viên nhận 403 FORBIDDEN, kể cả quản trị viên và id
+            sai dạng.
         - name: Idempotency-Key
           in: header
           required: true
           schema:
             type: string
             format: uuid
-          description: Client-generated uuid for this message. It is echoed back as clientMessageId. Reuse it when retrying an
-            ambiguous failure.
+          description: Uuid do client sinh cho tin này, được trả lại dưới tên clientMessageId. Dùng lại đúng key này khi thử lại
+            sau lỗi không rõ kết quả.
       requestBody:
         required: true
         content:
@@ -475,7 +498,7 @@ paths:
               $ref: "#/components/schemas/SendChatMessageRequest"
       responses:
         "201":
-          description: Message stored, or replayed for a repeated key.
+          description: Đã lưu tin, hoặc trả lại tin đã lưu khi gửi lại cùng key.
           content:
             application/json:
               schema:
@@ -486,16 +509,17 @@ paths:
                 type: string
                 enum:
                   - no-store
-              description: Private data; do not cache.
+              description: Dữ liệu riêng tư, không được cache.
             Idempotency-Replayed:
               schema:
                 type: string
                 enum:
                   - "true"
                   - "false"
-              description: true when the response replays a message stored by an earlier request with the same key.
+              description: true khi response trả lại tin đã được một request trước với cùng key lưu.
         "400":
-          description: "VALIDATION_ERROR: empty or too long text, missing or malformed Idempotency-Key, or extra fields."
+          description: "VALIDATION_ERROR: text rỗng, quá dài hoặc chứa U+0000, thiếu hoặc sai dạng Idempotency-Key, hoặc có trường
+            thừa."
           content:
             application/json:
               schema:
@@ -506,9 +530,9 @@ paths:
                 type: string
                 enum:
                   - no-store
-              description: Private data; do not cache.
+              description: Dữ liệu riêng tư, không được cache.
         "401":
-          description: UNAUTHENTICATED or SESSION_EXPIRED.
+          description: UNAUTHENTICATED hoặc SESSION_EXPIRED.
           content:
             application/json:
               schema:
@@ -519,10 +543,10 @@ paths:
                 type: string
                 enum:
                   - no-store
-              description: Private data; do not cache.
+              description: Dữ liệu riêng tư, không được cache.
         "403":
-          description: FORBIDDEN when the caller is not a participant or is restricted; INTERACTION_BLOCKED when the two accounts
-            may not interact.
+          description: FORBIDDEN khi người gọi không phải thành viên hoặc bị khóa đăng nhập; INTERACTION_BLOCKED khi hai tài khoản
+            không được tương tác.
           content:
             application/json:
               schema:
@@ -533,10 +557,9 @@ paths:
                 type: string
                 enum:
                   - no-store
-              description: Private data; do not cache.
+              description: Dữ liệu riêng tư, không được cache.
         "409":
-          description: IDEMPOTENCY_CONFLICT when the key was used with another text; CONVERSATION_READ_ONLY when the listing was
-            removed.
+          description: IDEMPOTENCY_CONFLICT khi key đã dùng cho nội dung khác; CONVERSATION_READ_ONLY khi tin đăng đã bị gỡ.
           content:
             application/json:
               schema:
@@ -547,9 +570,9 @@ paths:
                 type: string
                 enum:
                   - no-store
-              description: Private data; do not cache.
+              description: Dữ liệu riêng tư, không được cache.
         default:
-          description: Safe error envelope; never contains message text, tokens or email.
+          description: Envelope lỗi an toàn; không chứa nội dung tin nhắn, token hay email.
           content:
             application/json:
               schema:
@@ -560,14 +583,14 @@ paths:
                 type: string
                 enum:
                   - no-store
-              description: Private data; do not cache.
+              description: Dữ liệu riêng tư, không được cache.
   /conversations/{conversationId}/read:
     post:
       operationId: markConversationRead
       tags:
         - Chat
-      summary: Mark messages up to seq as read.
-      description: The read position never moves backwards and is capped at the latest seq of the conversation.
+      summary: Đánh dấu đã đọc tới seq.
+      description: Vị trí đã đọc không bao giờ lùi và không vượt quá seq mới nhất của hội thoại.
       parameters:
         - name: conversationId
           in: path
@@ -575,8 +598,8 @@ paths:
           schema:
             type: string
             format: uuid
-          description: Conversation id. Callers who are not one of the two participants get 403 FORBIDDEN, including
-            administrators and malformed ids.
+          description: Id hội thoại. Người gọi không phải một trong hai thành viên nhận 403 FORBIDDEN, kể cả quản trị viên và id
+            sai dạng.
       requestBody:
         required: true
         content:
@@ -585,7 +608,7 @@ paths:
               $ref: "#/components/schemas/MarkConversationReadRequest"
       responses:
         "200":
-          description: Remaining unread count of this conversation for the caller.
+          description: Số tin chưa đọc còn lại của hội thoại này với người gọi.
           content:
             application/json:
               schema:
@@ -596,9 +619,9 @@ paths:
                 type: string
                 enum:
                   - no-store
-              description: Private data; do not cache.
+              description: Dữ liệu riêng tư, không được cache.
         "400":
-          description: "VALIDATION_ERROR: seq is missing, negative, not an integer, or extra fields were sent."
+          description: "VALIDATION_ERROR: thiếu seq, seq âm, không phải số nguyên, hoặc có trường thừa."
           content:
             application/json:
               schema:
@@ -609,9 +632,9 @@ paths:
                 type: string
                 enum:
                   - no-store
-              description: Private data; do not cache.
+              description: Dữ liệu riêng tư, không được cache.
         "401":
-          description: UNAUTHENTICATED or SESSION_EXPIRED.
+          description: UNAUTHENTICATED hoặc SESSION_EXPIRED.
           content:
             application/json:
               schema:
@@ -622,9 +645,9 @@ paths:
                 type: string
                 enum:
                   - no-store
-              description: Private data; do not cache.
+              description: Dữ liệu riêng tư, không được cache.
         "403":
-          description: "FORBIDDEN: the caller is not a participant of this conversation, or the account is restricted."
+          description: "FORBIDDEN: người gọi không phải thành viên hội thoại, hoặc tài khoản đã bị khóa đăng nhập."
           content:
             application/json:
               schema:
@@ -635,9 +658,9 @@ paths:
                 type: string
                 enum:
                   - no-store
-              description: Private data; do not cache.
+              description: Dữ liệu riêng tư, không được cache.
         default:
-          description: Safe error envelope; never contains message text, tokens or email.
+          description: Envelope lỗi an toàn; không chứa nội dung tin nhắn, token hay email.
           content:
             application/json:
               schema:
@@ -648,13 +671,13 @@ paths:
                 type: string
                 enum:
                   - no-store
-              description: Private data; do not cache.
+              description: Dữ liệu riêng tư, không được cache.
 components:
   securitySchemes:
     bearerSession:
       type: http
       scheme: bearer
-      description: Existing opaque Account session, not JWT; never put token in URI.
+      description: Phiên Account dạng opaque, không phải JWT; không bao giờ đặt token trong URI.
   schemas:
     ChatErrorEnvelope:
       type: object
@@ -717,9 +740,10 @@ components:
       properties:
         text:
           type: string
-          minLength: 1
-          maxLength: 2000
-          description: Plain text, trimmed by the server; 1-2000 Unicode code points after trimming.
+          pattern: ^\s*[^\s\u0000](?:[^\u0000]{0,1998}[^\s\u0000])?\s*$
+          description: "Văn bản thuần. Server cắt khoảng trắng hai đầu rồi mới kiểm: sau khi cắt phải còn 1–2000 Unicode code
+            point. Khoảng trắng hai đầu không bị tính, cho phép xuống dòng ở giữa, từ chối chuỗi chỉ có khoảng trắng và
+            ký tự U+0000 ở bất kỳ vị trí nào."
     MarkConversationReadRequest:
       type: object
       additionalProperties: false
@@ -765,7 +789,7 @@ components:
           format: uri
           pattern: ^https://
           nullable: true
-          description: First listing image, or null.
+          description: Ảnh đầu tiên của tin, hoặc null.
     ChatCounterpart:
       type: object
       additionalProperties: false
@@ -773,7 +797,7 @@ components:
         - id
         - displayName
         - avatarUrl
-      description: Public profile of the other participant only; never email.
+      description: Chỉ thông tin công khai của thành viên còn lại; không bao giờ có email.
       properties:
         id:
           type: string
@@ -834,7 +858,7 @@ components:
               type: string
               minLength: 1
               maxLength: 2000
-              description: Plain text, trimmed by the server; 1-2000 Unicode code points after trimming.
+              description: Văn bản thuần đã được server cắt khoảng trắng hai đầu; 1–2000 Unicode code point.
             createdAt:
               type: string
               format: date-time
@@ -843,7 +867,7 @@ components:
           minimum: 0
         canSend:
           type: boolean
-          description: false when the listing is REMOVED or the two accounts may not interact.
+          description: false khi tin đã REMOVED hoặc hai tài khoản không được tương tác.
         createdAt:
           type: string
           format: date-time
@@ -903,7 +927,7 @@ components:
           type: string
           minLength: 1
           maxLength: 2000
-          description: Plain text, trimmed by the server; 1-2000 Unicode code points after trimming.
+          description: Văn bản thuần đã được server cắt khoảng trắng hai đầu; 1–2000 Unicode code point.
         createdAt:
           type: string
           format: date-time
@@ -911,8 +935,8 @@ components:
           type: string
           format: uuid
           nullable: true
-          description: Idempotency-Key used by the sender. Only set on messages sent by the caller; null on messages of the other
-            participant.
+          description: Idempotency-Key người gửi đã dùng. Chỉ có giá trị trên tin do chính người gọi gửi; null trên tin của thành
+            viên còn lại.
     ChatMessageResponse:
       type: object
       additionalProperties: false
@@ -937,7 +961,7 @@ components:
           type: string
           pattern: ^[0-9]+$
           nullable: true
-          description: A seq as a string; see the operation description for before or after usage.
+          description: Một seq dạng chuỗi; xem description của operation để biết dùng với before hay after.
     ChatUnreadCount:
       type: object
       additionalProperties: false
