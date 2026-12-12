@@ -1,6 +1,7 @@
 import {Listing,ListingImage,ListingCategory,ListingMutation} from "../../modules/listings/business/listing.entity";
 import {ListingMedia} from "../../modules/listings/business/listing-media.entity";
 import { ChatMessage, Conversation, ConversationParticipant } from "../../modules/chat/business/conversation.entity";
+import { AccountBlock, Report } from "../../modules/moderation/business/moderation.entity";
 import { join } from "node:path";
 import type { DataSourceOptions } from "typeorm";
 import { Account } from "../../modules/accounts/business/account.entity";
@@ -16,7 +17,7 @@ export function databaseOptions(config: AppConfig): DataSourceOptions {
   return {
     type: "postgres",
     url: config.DATABASE_URL,
-    entities: [Listing,ListingImage,ListingCategory,ListingMutation,ListingMedia, Account, AuthSession, School, Area, AvatarCleanup, Conversation, ConversationParticipant, ChatMessage],
+    entities: [Listing,ListingImage,ListingCategory,ListingMutation,ListingMedia, Account, AuthSession, School, Area, AvatarCleanup, Conversation, ConversationParticipant, ChatMessage, AccountBlock, Report],
     migrations: [join(__dirname, "migrations", "*.js")],
     migrationsTableName: "typeorm_migrations",
     synchronize: false,
