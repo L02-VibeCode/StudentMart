@@ -5,6 +5,7 @@ import { AuthModule } from "./modules/auth/auth.module";
 import { ChatModule } from "./modules/chat/chat.module";
 import { HealthController } from "./modules/health/presentation/health.controller";
 import { ListingsModule } from "./modules/listings/listings.module";
+import { ModerationModule } from "./modules/moderation/moderation.module";
 import type { AppConfig } from "./shared/config/env";
 import { databaseOptions } from "./shared/database/database-options";
 
@@ -20,6 +21,7 @@ export class AppModule {
             AuthModule.register(config),
             ListingsModule.register(config),
             ChatModule.register(config),
+            ModerationModule.register(config),
           ]
         : [],
     };
