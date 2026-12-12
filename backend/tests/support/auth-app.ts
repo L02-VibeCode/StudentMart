@@ -6,6 +6,8 @@ import { FastifyAdapter, type NestFastifyApplication } from "@nestjs/platform-fa
 import { DataSource } from "typeorm";
 import { AuthModule } from "../../src/modules/auth/auth.module";
 import { ListingsModule } from "../../src/modules/listings/listings.module";
+import { ChatModule } from "../../src/modules/chat/chat.module";
+import { CHAT_INTERACTION_POLICY, MESSAGE_SENT_HOOKS, type ChatInteractionPolicy, type MessageSentHook } from "../../src/modules/chat/business/chat-ports";
 import { loadConfig } from "../../src/shared/config/env";
 import { configureHttp } from "../../src/shared/http/configure-http";
 import { configureApiDocs } from "../../src/shared/http/api-docs";
@@ -25,13 +27,15 @@ class TestDataSourceModule {
 Module({})(TestDataSourceModule);
 Global()(TestDataSourceModule);
 
-export async function authApp(source: DataSource, hooks: LogoutCleanupHook[] = [], avatarStorage?: AvatarStorage, listingMediaStorage?: ListingMediaStorage): Promise<NestFastifyApplication> {
+export async function authApp(source: DataSource, hooks: LogoutCleanupHook[] = [], avatarStorage?: AvatarStorage, listingMediaStorage?: ListingMediaStorage, chat: { policy?: ChatInteractionPolicy; messageHooks?: MessageSentHook[] } = {}): Promise<NestFastifyApplication> {
   const config = loadConfig({ NODE_ENV: "test", AUTH_RATE_LIMIT_SECRET: "test-secret-not-for-deployment-123456" });
   const builder = Test.createTestingModule({
-    imports: [TestDataSourceModule.register(source), AuthModule.register(config), ListingsModule.register(config)],
+    imports: [TestDataSourceModule.register(source), AuthModule.register(config), ListingsModule.register(config), ChatModule.register(config)],
   }).overrideProvider(LOGOUT_CLEANUP_HOOKS).useValue(hooks);
   if (avatarStorage) builder.overrideProvider(AVATAR_STORAGE).useValue(avatarStorage);
   if(listingMediaStorage)builder.overrideProvider(LISTING_MEDIA_STORAGE).useValue(listingMediaStorage);
+  if (chat.policy) builder.overrideProvider(CHAT_INTERACTION_POLICY).useValue(chat.policy);
+  if (chat.messageHooks) builder.overrideProvider(MESSAGE_SENT_HOOKS).useValue(chat.messageHooks);
   const module = await builder.compile();
   const app = module.createNestApplication<NestFastifyApplication>(new FastifyAdapter({ requestIdHeader: false, bodyLimit: 16384 }), { logger: false });
   configureHttp(app);
