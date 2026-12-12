@@ -10,7 +10,8 @@ export const inboxQuerySchema = z.strictObject({ limit, cursor: z.string().min(1
 export const messageQuerySchema = z.strictObject({ limit, before: seqQuery.optional(), after: seqQuery.optional() })
   .refine(v => v.before === undefined || v.after === undefined, { message: "Use before or after, not both", path: ["before"] });
 export const sendMessageSchema = z.strictObject({
-  text: z.string().trim().refine(v => Array.from(v).length >= 1 && Array.from(v).length <= 2000),
+  // Postgres rejects U+0000 in text columns with 22021, so it must fail here as a 400.
+  text: z.string().refine(v => !v.includes("\u0000")).trim().refine(v => Array.from(v).length >= 1 && Array.from(v).length <= 2000),
 });
 export const markReadSchema = z.strictObject({ seq: z.number().int().min(0).max(MAX_SEQ) });
 

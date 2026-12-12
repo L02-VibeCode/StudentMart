@@ -28,6 +28,16 @@ it("rejects empty, blank, too long or non-text messages and injected sender fiel
   expect(sendMessageSchema.safeParse({ text: "x".repeat(2000) }).success).toBe(true);
 });
 
+// Same boundary set as tests/contracts/chat-contract.test.cjs so Zod and the OpenAPI pattern agree.
+const acceptedText = [" " + "x".repeat(2000) + " ", "\u{1f600}".repeat(2000), "dòng 1\ndòng 2\n\n  dòng 3", "\t a \n"];
+const rejectedText = ["", "   \n\t ", "x".repeat(2001), "\u{1f600}".repeat(2001), "\u0000", "a\u0000b", " \u0000 "];
+
+it("applies the shared text boundaries after trimming and rejects NUL anywhere", () => {
+  for (const text of acceptedText) expect(sendMessageSchema.safeParse({ text }).success, JSON.stringify(text.slice(0, 8))).toBe(true);
+  for (const text of rejectedText) expect(sendMessageSchema.safeParse({ text }).success, JSON.stringify(text.slice(0, 8))).toBe(false);
+  expect(sendMessageSchema.parse({ text: "a\nb" }).text).toBe("a\nb");
+});
+
 it("rejects contradictory or out-of-range message pagination", () => {
   for (const query of [
     { before: "5", after: "1" },
