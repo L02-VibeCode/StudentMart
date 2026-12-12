@@ -22,7 +22,8 @@ export function sendApiError(error: unknown, request: FastifyRequest, reply: Fas
       code = error.code;
       message = error.code === "VERSION_CONFLICT" ? "Listing changed; reload before applying edits."
         : error.code === "INVALID_TRANSITION" ? "This listing action is no longer allowed."
-        : error.code === "INVALID_CURSOR" ? "Invalid listing cursor."
+        : error.code === "INVALID_CURSOR" ? "Con trỏ phân trang không hợp lệ. Hãy tải lại từ trang đầu."
+        : error.code === "IDEMPOTENCY_CONFLICT" ? "Idempotency-Key này đã được dùng cho nội dung khác."
         : error.code === "CATALOG_CODE_TAKEN" ? "Mã trường đã tồn tại."
         : error.code === "CATALOG_IN_USE" ? "Không thể xóa trường đang được hồ sơ sử dụng."
         : error.code === "OWN_LISTING" ? "Không thể liên hệ tin của chính bạn."
