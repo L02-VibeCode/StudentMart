@@ -2,7 +2,7 @@ import "reflect-metadata";
 import "dotenv/config";
 import { randomUUID } from "node:crypto";
 import type { NestFastifyApplication } from "@nestjs/platform-fastify";
-import { DataSource, In } from "typeorm";
+import { DataSource, In, type QueryRunner } from "typeorm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Account } from "../../src/modules/accounts/business/account.entity";
 import { AccountsService } from "../../src/modules/accounts/business/accounts.service";
@@ -83,6 +83,15 @@ async function conversationFor(owner: Member, initiator: Member, withImage = fal
   const opened = await open(initiator, listingId);
   expect(opened.status).toBe(201);
   return { listingId, conversationId: opened.body.conversation.id as string };
+}
+async function waitUntilBlockedBy(observer: QueryRunner, pid: number, timeoutMs = 10000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const [row] = await observer.query("SELECT count(*)::int AS n FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))", [pid]);
+    if (row.n > 0) return;
+    await new Promise(resolve => setTimeout(resolve, 20));
+  }
+  throw new Error(`No session became blocked by backend ${pid} within ${timeoutMs} ms`);
 }
 async function lastReadSeq(conversationId: string, accountId: string): Promise<number> {
   const [row] = await source.query('SELECT "lastReadSeq" FROM "ConversationParticipant" WHERE "conversationId" = $1 AND "accountId" = $2', [conversationId, accountId]);
@@ -200,7 +209,74 @@ describe("chat conversations and messages", () => {
     expect(history.body.items.map((m: { text: string }) => m.text)).toEqual(["trước khi đóng", "sau khi đóng"]);
     const detail = await api("GET", `/conversations/${closed.conversationId}`, buyer.token);
     expect(detail.body.conversation).toMatchObject({ canSend: false, listing: { status: "REMOVED" } });
-    expect((await open(buyer, closed.listingId)).body.conversation.id).toBe(closed.conversationId);
+    const reopenedAfterRemove = await open(buyer, closed.listingId);
+    expect(reopenedAfterRemove.status).toBe(200);
+    expect(reopenedAfterRemove.body.conversation.id).toBe(closed.conversationId);
+    for (const { listingId, conversationId } of [closed, completed]) {
+      const [counts] = await source.query(
+        `SELECT (SELECT count(*)::int FROM "Conversation" WHERE "listingId" = $1) AS conversations,
+                (SELECT count(*)::int FROM "ConversationParticipant" WHERE "conversationId" = $2) AS participants`,
+        [listingId, conversationId]);
+      expect(counts).toEqual({ conversations: 1, participants: 2 });
+    }
+  }, 60000);
+
+  // Side A uses raw SQL holding the owner Account like ListingService.transition; side B is HTTP.
+  for (const action of ["CLOSE", "REMOVE"] as const) {
+    it(`serializes first contact behind an owner ${action} that already holds the owner account`, async () => {
+      const owner = await member(`race-${action}-owner`), buyer = await member(`race-${action}-buyer`);
+      const listingId = await listing(owner);
+      const ownerTx = source.createQueryRunner();
+      const observer = source.createQueryRunner();
+      await ownerTx.connect();
+      await observer.connect();
+      let pending: Promise<Reply> | undefined;
+      try {
+        await ownerTx.startTransaction();
+        const [{ pid }] = await ownerTx.query("SELECT pg_backend_pid() AS pid");
+        await ownerTx.query('SELECT id FROM "Account" WHERE id = $1 FOR UPDATE', [owner.id]);
+        pending = open(buyer, listingId);
+        await waitUntilBlockedBy(observer, pid);
+        // Old ordering: the contact already holds the listing FOR SHARE here, so NOWAIT fails with 55P03.
+        await expect(ownerTx.query('SELECT id FROM "Listing" WHERE id = $1 FOR UPDATE NOWAIT', [listingId])).resolves.toHaveLength(1);
+        if (action === "CLOSE") {
+          await ownerTx.query(`UPDATE "Listing" SET status = 'CLOSED', version = version + 1 WHERE id = $1`, [listingId]);
+        } else {
+          await ownerTx.query(`UPDATE "Listing" SET status = 'REMOVED', "removalActor" = 'OWNER', "priorStatus" = status, version = version + 1 WHERE id = $1`, [listingId]);
+        }
+        await ownerTx.commitTransaction();
+        const response = await pending;
+        pending = undefined;
+        expect(response.status).toBe(action === "CLOSE" ? 409 : 404);
+        expect(response.body.error.code).toBe(action === "CLOSE" ? "LISTING_NOT_OPEN" : "NOT_FOUND");
+        const [counts] = await source.query(
+          `SELECT (SELECT count(*)::int FROM "Conversation" WHERE "listingId" = $1) AS conversations,
+                  (SELECT count(*)::int FROM "ConversationParticipant" p JOIN "Conversation" c ON c.id = p."conversationId" WHERE c."listingId" = $1) AS participants`,
+          [listingId]);
+        expect(counts).toEqual({ conversations: 0, participants: 0 });
+      } finally {
+        if (ownerTx.isTransactionActive) await ownerTx.rollbackTransaction();
+        await ownerTx.release();
+        if (pending) await pending.catch(() => undefined);
+        await observer.release();
+      }
+    }, 60000);
+  }
+
+  it("lets two members contact each other's listings at the same time", async () => {
+    const first = await member("mutual-a"), second = await member("mutual-b");
+    const firstListing = await listing(first), secondListing = await listing(second);
+    for (let round = 0; round < 3; round++) {
+      await source.query('DELETE FROM "Conversation" WHERE "listingId" = ANY($1::uuid[])', [[firstListing, secondListing]]);
+      const [a, b] = await Promise.all([open(first, secondListing), open(second, firstListing)]);
+      expect([a.status, b.status]).toEqual([201, 201]);
+      expect(a.body.conversation.id).not.toBe(b.body.conversation.id);
+      const [counts] = await source.query(
+        `SELECT count(DISTINCT c.id)::int AS conversations, count(p.*)::int AS participants
+         FROM "Conversation" c JOIN "ConversationParticipant" p ON p."conversationId" = c.id WHERE c."listingId" = ANY($1::uuid[])`,
+        [[firstListing, secondListing]]);
+      expect(counts).toEqual({ conversations: 2, participants: 4 });
+    }
   }, 60000);
 
   it("forbids non-members, administrators and malformed ids without leaking a 500", async () => {

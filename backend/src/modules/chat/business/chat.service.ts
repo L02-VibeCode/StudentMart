@@ -106,17 +106,28 @@ export class ChatService {
     return this.toView(this.source.manager, actorId, rows[0]);
   }
 
+  // Locks every account in one global id order; the Conversation insert needs FK locks on both accounts.
+  private async lockAccountsInOrder(m: EntityManager, actorId: string, otherId: string | null) {
+    const ids = [...new Set(otherId ? [actorId, otherId] : [actorId])].sort();
+    for (const id of ids) {
+      const row = await m.getRepository(Account).createQueryBuilder("a").addSelect("a.loginDisabledAt")
+        .where("a.id = :id", { id }).setLock("pessimistic_write").getOne();
+      if (id !== actorId) continue;
+      if (!row) throw new AuthError(401, "UNAUTHENTICATED");
+      if (row.loginDisabledAt) throw new AuthError(403, "FORBIDDEN");
+    }
+  }
+
   async open(actorId: string, listingId: string) {
     const result = await this.source.transaction(async m => {
-      await this.lockActor(m, actorId);
       const listing = await m.getRepository(Listing).findOne({ where: { id: listingId }, select: { id: true, ownerId: true } });
+      await this.lockAccountsInOrder(m, actorId, listing && listing.ownerId !== actorId ? listing.ownerId : null);
       if (!listing) throw new AuthError(404, "NOT_FOUND");
       if (listing.ownerId === actorId) throw new AuthError(409, "OWN_LISTING");
       const existing = await m.getRepository(Conversation).findOne({ where: { listingId, initiatorId: actorId }, select: { id: true } });
       if (existing) return { id: existing.id, created: false };
-      // FOR SHARE queues behind close/remove, which hold FOR UPDATE on the listing.
       const locked = await m.getRepository(Listing).createQueryBuilder("l").select(["l.id", "l.ownerId", "l.status"])
-        .where("l.id = :id", { id: listingId }).setLock("pessimistic_read").getOne();
+        .where("l.id = :id AND l.ownerId = :ownerId", { id: listingId, ownerId: listing.ownerId }).setLock("pessimistic_read").getOne();
       if (!locked || locked.status === "REMOVED") throw new AuthError(404, "NOT_FOUND");
       if (locked.status !== "OPEN") throw new AuthError(409, "LISTING_NOT_OPEN");
       if (!await this.policy.canInteract(m, actorId, locked.ownerId)) throw new AuthError(403, "INTERACTION_BLOCKED");
