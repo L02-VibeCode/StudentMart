@@ -236,12 +236,16 @@ export class ChatService {
         if (listing.status === "REMOVED") throw new AuthError(409, "CONVERSATION_READ_ONLY");
         const recipientId = conversation.ownerId === actorId ? conversation.initiatorId : conversation.ownerId;
         if (!await this.policy.canInteract(m, actorId, recipientId)) throw new AuthError(403, "INTERACTION_BLOCKED");
-        // TypeORM returns [rows, rowCount] for UPDATE ... RETURNING on Postgres.
-        const [[bumped]]: [{ lastSeq: number }[], number] = await m.query(
-          `UPDATE "Conversation" SET "lastSeq" = "lastSeq" + 1, "lastMessageAt" = now(), "updatedAt" = now() WHERE id = $1 RETURNING "lastSeq"`,
+        // statement_timestamp(), not now(): now() is BEGIN time and can predate a sender that committed while we waited.
+        await m.query(
+          `UPDATE "Conversation" SET "lastSeq" = "lastSeq" + 1, "lastMessageAt" = statement_timestamp(), "updatedAt" = statement_timestamp() WHERE id = $1`,
           [conversationId]);
-        const repo = m.getRepository(ChatMessage);
-        const message = await repo.save(repo.create({ conversationId, seq: bumped.lastSeq, senderId: actorId, text, clientMessageId }));
+        const [row]: { id: string; seq: number; createdAt: Date }[] = await m.query(
+          `INSERT INTO "ChatMessage" ("conversationId", "seq", "senderId", "text", "clientMessageId", "createdAt")
+           SELECT c.id, c."lastSeq", $2, $3, $4, c."lastMessageAt" FROM "Conversation" c WHERE c.id = $1
+           RETURNING id, seq, "createdAt"`,
+          [conversationId, actorId, text, clientMessageId]);
+        const message = Object.assign(new ChatMessage(), { ...row, conversationId, senderId: actorId, text, clientMessageId });
         await m.query(
           `UPDATE "ConversationParticipant" SET "lastReadSeq" = GREATEST("lastReadSeq", $3) WHERE "conversationId" = $1 AND "accountId" = $2`,
           [conversationId, actorId, message.seq]);
@@ -264,6 +268,7 @@ export class ChatService {
   async markRead(actorId: string, conversationId: string, seq: number) {
     return this.source.transaction(async m => {
       await this.lockActor(m, actorId);
+      // TypeORM returns [rows, rowCount] for UPDATE ... RETURNING on Postgres.
       const [rows]: [{ unreadCount: number }[], number] = await m.query(
         `UPDATE "ConversationParticipant" p SET "lastReadSeq" = GREATEST(p."lastReadSeq", LEAST($3::int, c."lastSeq"))
          FROM "Conversation" c

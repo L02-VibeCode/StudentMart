@@ -263,6 +263,46 @@ describe("chat conversations and messages", () => {
     }, 60000);
   }
 
+  it("stamps a delayed sender after the lock so inbox order and seq never go backwards", async () => {
+    const hub = await member("time-hub"), late = await member("time-late"), other = await member("time-other");
+    const delayed = await conversationFor(hub, late);
+    const marker = await conversationFor(hub, other);
+    const lateTx = source.createQueryRunner();
+    const observer = source.createQueryRunner();
+    await lateTx.connect();
+    await observer.connect();
+    let pending: Promise<Reply> | undefined;
+    try {
+      await lateTx.startTransaction();
+      const [{ pid }] = await lateTx.query("SELECT pg_backend_pid() AS pid");
+      await lateTx.query('SELECT id FROM "Account" WHERE id = $1 FOR UPDATE', [late.id]);
+      pending = send(late, delayed.conversationId, "tin đến sau");
+      await waitUntilBlockedBy(observer, pid);
+      const fromHub = await send(hub, delayed.conversationId, "tin của chủ");
+      expect(fromHub.status).toBe(201);
+      expect((await send(hub, marker.conversationId, "mốc so sánh")).status).toBe(201);
+      await lateTx.commitTransaction();
+      const fromLate = await pending;
+      pending = undefined;
+      expect(fromLate.status).toBe(201);
+      expect(fromLate.body.message.seq).toBe(fromHub.body.message.seq + 1);
+      expect(Date.parse(fromLate.body.message.createdAt)).toBeGreaterThanOrEqual(Date.parse(fromHub.body.message.createdAt));
+      const inbox = await api("GET", "/conversations", hub.token);
+      expect(inbox.body.items.map((c: { id: string }) => c.id)).toEqual([delayed.conversationId, marker.conversationId]);
+      const [stamps] = await source.query(
+        `SELECT c."lastMessageAt" = m."createdAt" AS "sameAsMessage", c."updatedAt" = m."createdAt" AS "sameAsUpdated",
+                m."createdAt" > (SELECT "lastMessageAt" FROM "Conversation" WHERE id = $2) AS "afterMarker"
+         FROM "Conversation" c JOIN "ChatMessage" m ON m."conversationId" = c.id AND m.seq = c."lastSeq" WHERE c.id = $1`,
+        [delayed.conversationId, marker.conversationId]);
+      expect(stamps).toEqual({ sameAsMessage: true, sameAsUpdated: true, afterMarker: true });
+    } finally {
+      if (lateTx.isTransactionActive) await lateTx.rollbackTransaction();
+      await lateTx.release();
+      if (pending) await pending.catch(() => undefined);
+      await observer.release();
+    }
+  }, 60000);
+
   it("lets two members contact each other's listings at the same time", async () => {
     const first = await member("mutual-a"), second = await member("mutual-b");
     const firstListing = await listing(first), secondListing = await listing(second);
