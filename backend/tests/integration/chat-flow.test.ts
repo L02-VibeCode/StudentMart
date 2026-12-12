@@ -5,9 +5,11 @@ import { readFileSync } from "node:fs";
 import Ajv from "ajv";
 import addFormats from "ajv-formats";
 import { DataSource, In } from "typeorm";
-import { expect, it, onTestFinished } from "vitest";
+import { expect, it, onTestFinished, vi } from "vitest";
 import { parse } from "yaml";
+import { createAuthCoordinator } from "../../../mobile/src/features/auth/business/auth-coordinator";
 import { createAuthApi } from "../../../mobile/src/features/auth/data/auth-api";
+import { createCredentialStore } from "../../../mobile/src/features/auth/data/credential-store";
 import { Account, AccountRole } from "../../src/modules/accounts/business/account.entity";
 import { AccountsService } from "../../src/modules/accounts/business/accounts.service";
 import { Area } from "../../src/modules/accounts/business/catalog.entity";
@@ -354,5 +356,79 @@ it("isolates contacts on the same listing and keeps existing chats writable unti
     checkMessages(history.items, [first, reply, followUp], client.id);
     await client.read(id, history.items.at(-1)!.seq);
     expect((await client.detail(id)).unreadCount).toBe(0);
+  }
+}, 30000);
+
+it("discards a late inbox across mobile account switches and rejects the revoked session on all chat routes", async () => {
+  const { member, account, publish, source, origin, api } = await fixture();
+  const a = await member("A"), b = await account("B"), c = await account("C");
+  const listing = await publish(a);
+  const records = new Map<string, string>();
+  const store = createCredentialStore({
+    async getItemAsync(key) { return records.get(key) ?? null; },
+    async setItemAsync(key, value) { records.set(key, value); },
+    async deleteItemAsync(key) { records.delete(key); },
+  });
+  const auth = createAuthCoordinator(api, store);
+  const inboxIds = async (token: string) => {
+    const page = await chatClient(origin, token).inbox();
+    expect(page.nextCursor).toBeNull();
+    return page.items.map(thread => thread.id);
+  };
+  async function loginAndContact(person: typeof b) {
+    await auth.login(person.input);
+    expect(auth.getSnapshot().account?.id).toBe(person.id);
+    const thread = await auth.runPrivate(token => chatClient(origin, token).open(listing.id));
+    await a.send(thread.id);
+    expect(await auth.runPrivate(inboxIds)).toEqual([thread.id]);
+    return thread.id;
+  }
+  async function logout(accountId: string) {
+    await auth.endSession();
+    expect(auth.getSnapshot().status).toBe("guest");
+    expect(records.size).toBe(0);
+    // Local logout can finish before the server commits the revocation.
+    await vi.waitFor(async () => {
+      const session = await source.getRepository(AuthSession).findOneByOrFail({ accountId });
+      expect(session.revokedAt).toBeInstanceOf(Date);
+    }, { timeout: 5000 });
+  }
+
+  const bId = await loginAndContact(b);
+  const credential = await store.read();
+  if (!credential || credential.accountId !== b.id) throw new Error("Missing B session");
+  const old = chatClient(origin, credential.token);
+  let arrived!: () => void, release!: () => void;
+  const received = new Promise<void>(resolve => { arrived = resolve; });
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const late = auth.runPrivate(async token => {
+    const ids = await inboxIds(token);
+    expect(ids).toEqual([bId]);
+    arrived();
+    await gate;
+    return ids;
+  });
+  try {
+    await Promise.race([received, late]);
+    await logout(b.id);
+    const error = "UNAUTHENTICATED";
+    await old.request("post", inboxPath, 401, { body: { listingId: listing.id }, error });
+    await old.request("get", inboxPath, 401, { error });
+    await old.request("get", unreadPath, 401, { error });
+    await denyThread(old, bId, 401);
+
+    const cId = await loginAndContact(c);
+    expect(cId).not.toBe(bId);
+    release();
+    await expect(late).rejects.toMatchObject({ code: "STALE_SESSION" });
+    expect(auth.getSnapshot().account?.id).toBe(c.id);
+    expect(await auth.runPrivate(inboxIds)).toEqual([cId]);
+
+    await logout(c.id);
+    await auth.login(b.input);
+    expect(auth.getSnapshot().account?.id).toBe(b.id);
+    expect(await auth.runPrivate(inboxIds)).toEqual([bId]);
+  } finally {
+    release();
   }
 }, 30000);
