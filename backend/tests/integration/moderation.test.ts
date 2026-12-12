@@ -463,6 +463,9 @@ describe("moderation HTTP boundary", { timeout: 60000 }, () => {
       }
     }
     expect(count).toBe(4);
+    const accounts = load("accounts").components, listings = load("listings").components;
+    expect(served.components.parameters).toMatchObject(listings.parameters);
+    expect(served.components.headers).toMatchObject({ ...listings.headers, ...accounts.headers });
     for (const domain of ["accounts", "listings", "chat"]) {
       const existing = load(domain);
       for (const name of Object.keys(moderation.components.schemas)) {
