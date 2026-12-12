@@ -2,6 +2,7 @@ import { Module, type DynamicModule } from "@nestjs/common";
 import { DataSource } from "typeorm";
 import type { AppConfig } from "../../shared/config/env";
 import { AccountStatusInteractionPolicy, CHAT_INTERACTION_POLICY, MESSAGE_SENT_HOOKS, type ChatInteractionPolicy, type MessageSentHook } from "./business/chat-ports";
+import { BlockAwareInteractionPolicy } from "../moderation/business/block-aware-interaction-policy";
 import { ChatService } from "./business/chat.service";
 import { ConversationAccess } from "./business/conversation-access";
 import { ChatController } from "./presentation/chat.controller";
@@ -14,7 +15,7 @@ export class ChatModule {
       module: ChatModule,
       controllers: [ChatController],
       providers: [
-        { provide: CHAT_INTERACTION_POLICY, useFactory: () => new AccountStatusInteractionPolicy() },
+        { provide: CHAT_INTERACTION_POLICY, useFactory: () => new BlockAwareInteractionPolicy(new AccountStatusInteractionPolicy()) },
         { provide: MESSAGE_SENT_HOOKS, useValue: [] },
         { provide: ConversationAccess, inject: [DataSource], useFactory: (source: DataSource) => new ConversationAccess(source) },
         {
