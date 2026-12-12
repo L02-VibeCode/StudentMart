@@ -1,6 +1,9 @@
 import "reflect-metadata";
 import "dotenv/config";
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { parse } from "yaml";
 import type { NestFastifyApplication } from "@nestjs/platform-fastify";
 import { DataSource, In, type QueryRunner } from "typeorm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -361,6 +364,7 @@ describe("chat conversations and messages", () => {
     const conflict = await send(buyer, conversationId, "nội dung khác", key);
     expect(conflict.status).toBe(409);
     expect(conflict.body.error.code).toBe("IDEMPOTENCY_CONFLICT");
+    expect(conflict.body.error.message).toBe("Idempotency-Key này đã được dùng cho nội dung khác.");
     const missingKey = await call(app, "POST", `/conversations/${conversationId}/messages`, buyer.token, { text: "thiếu key" });
     expect(missingKey.status).toBe(400);
     const tooLong = await send(buyer, conversationId, "x".repeat(2001));
@@ -380,6 +384,35 @@ describe("chat conversations and messages", () => {
     expect(rows).toEqual({ n: 12, max: 12, distinct: 12 });
     const [conversation] = await source.query('SELECT "lastSeq" FROM "Conversation" WHERE id = $1', [conversationId]);
     expect(conversation.lastSeq).toBe(12);
+
+    const other = await conversationFor(owner, buyer);
+    const shared = randomUUID();
+    const inFirst = await send(buyer, conversationId, "cùng key", shared);
+    const inSecond = await send(buyer, other.conversationId, "cùng key", shared);
+    expect([inFirst.status, inSecond.status]).toEqual([201, 201]);
+    expect([inFirst.headers["idempotency-replayed"], inSecond.headers["idempotency-replayed"]]).toEqual(["false", "false"]);
+    expect(inFirst.body.message.id).not.toBe(inSecond.body.message.id);
+    expect([inFirst.body.message.conversationId, inSecond.body.message.conversationId]).toEqual([conversationId, other.conversationId]);
+  }, 60000);
+
+  it("rejects NUL in message text as a validation error without consuming a seq", async () => {
+    const owner = await member("owner-nul"), buyer = await member("buyer-nul");
+    const { conversationId } = await conversationFor(owner, buyer);
+    expect((await send(buyer, conversationId, "trước")).body.message.seq).toBe(1);
+    for (const text of ["\u0000", "a\u0000b"]) {
+      const key = randomUUID();
+      const rejected = await send(buyer, conversationId, text, key);
+      expect(rejected.status).toBe(400);
+      expect(rejected.body.error.code).toBe("VALIDATION_ERROR");
+      expect(rejected.body.error.fields).toHaveProperty("text");
+      const [stored] = await source.query('SELECT count(*)::int AS n FROM "ChatMessage" WHERE "clientMessageId" = $1', [key]);
+      expect(stored.n).toBe(0);
+    }
+    const [conversation] = await source.query('SELECT "lastSeq" FROM "Conversation" WHERE id = $1', [conversationId]);
+    expect(conversation.lastSeq).toBe(1);
+    const multiline = await send(buyer, conversationId, "  dòng 1\ndòng 2  ");
+    expect(multiline.status).toBe(201);
+    expect(multiline.body.message).toMatchObject({ seq: 2, text: "dòng 1\ndòng 2" });
   }, 60000);
 
   it("pages messages oldest to newest with before and after seq cursors", async () => {
@@ -470,6 +503,7 @@ describe("chat conversations and messages", () => {
     const foreign = await api("GET", `/conversations?limit=1&cursor=${encodeURIComponent(first.body.nextCursor)}`, stranger.token);
     expect(foreign.status).toBe(400);
     expect(foreign.body.error.code).toBe("INVALID_CURSOR");
+    expect(foreign.body.error.message).toBe("Con trỏ phân trang không hợp lệ. Hãy tải lại từ trang đầu.");
     expect((await api("GET", `/conversations?cursor=${encodeURIComponent(first.body.nextCursor + "x")}`, buyer.token)).status).toBe(400);
     const unread = await api("GET", "/conversations/unread-count", buyer.token);
     expect(unread.status).toBe(200);
@@ -491,9 +525,12 @@ describe("chat conversations and messages", () => {
     expect(blockedOpen.body.error.code).toBe("INTERACTION_BLOCKED");
     const detail = await api("GET", `/conversations/${existing.conversationId}`, buyer.token);
     expect(detail.body.conversation.canSend).toBe(false);
-    const ownerCall = await api("GET", "/conversations", owner.token);
-    expect(ownerCall.status).toBe(403);
-    expect(ownerCall.body.error.code).toBe("FORBIDDEN");
+    for (const url of ["/conversations", "/conversations/unread-count"]) {
+      const ownerCall = await api("GET", url, owner.token);
+      expect(ownerCall.status).toBe(403);
+      expect(ownerCall.body.error.code).toBe("FORBIDDEN");
+      expect(ownerCall.headers["cache-control"]).toBe("no-store");
+    }
   }, 60000);
 
   it("routes through the interaction policy and message hooks ports", async () => {
@@ -542,6 +579,29 @@ describe("chat conversations and messages", () => {
     expect(stored.n).toBe(0);
     const [conversation] = await source.query('SELECT "lastSeq" FROM "Conversation" WHERE id = $1', [existing.conversationId]);
     expect(conversation.lastSeq).toBe(1);
+  }, 60000);
+
+  it("serves the chat contract on Swagger without overriding accounts or listings schemas", async () => {
+    const contract = (file: string) => parse(readFileSync(resolve(__dirname, "../../../docs/contracts", file), "utf8"));
+    const [accounts, listings, chat] = ["accounts.openapi.yaml", "listings.openapi.yaml", "chat.openapi.yaml"].map(contract);
+    const response = await app.inject({ method: "GET", url: "/api/docs/openapi.json" });
+    expect(response.statusCode).toBe(200);
+    const served = response.json();
+    let operations = 0;
+    for (const [route, item] of Object.entries<Record<string, unknown>>(chat.paths)) {
+      for (const [method, operation] of Object.entries(item)) {
+        expect(served.paths[`/api/v1${route}`][method]).toEqual(operation);
+        operations++;
+      }
+    }
+    expect(operations).toBe(7);
+    expect(Object.keys(chat.paths)).toHaveLength(5);
+    const merged = { ...accounts.components.schemas, ...listings.components.schemas, ...chat.components.schemas };
+    for (const [name, schema] of Object.entries(merged)) expect(served.components.schemas[name], name).toEqual(schema);
+    for (const name of Object.keys(chat.components.schemas)) {
+      expect(accounts.components.schemas[name], name).toBeUndefined();
+      expect(listings.components.schemas[name], name).toBeUndefined();
+    }
   }, 60000);
 
   it("exposes clientMessageId only on the caller's own messages", async () => {

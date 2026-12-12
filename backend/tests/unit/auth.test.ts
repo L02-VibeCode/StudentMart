@@ -86,11 +86,5 @@ it("requires a secret and returns safe HTTP errors for invalid login and bearer 
     expect(paths["/api/v1/listings"].get.operationId).toBe("listPublicListings");
     expect(paths["/api/v1/listings"].get.security).toEqual([]);
     expect(paths["/api/v1/listings/{listingId}"].get.operationId).toBe("getPublicListing");
-    expect(paths["/api/v1/conversations/{conversationId}/messages"].post.operationId).toBe("sendChatMessage");
-    expect(paths["/api/v1/conversations/unread-count"].get.operationId).toBe("countUnreadMessages");
-    const schemas = docs.json().components.schemas;
-    expect(schemas.ChatConversation).toBeDefined();
-    expect(schemas.OwnerSummary).toBeDefined();
-    expect(schemas.ErrorEnvelope.properties.error.properties.code.enum).toContain("VERSION_CONFLICT");
   } finally { await app.close(); }
 });
