@@ -29,7 +29,7 @@ class TestDataSourceModule {
 Module({})(TestDataSourceModule);
 Global()(TestDataSourceModule);
 
-export async function authApp(source: DataSource, hooks: LogoutCleanupHook[] = [], avatarStorage?: AvatarStorage, listingMediaStorage?: ListingMediaStorage, chat: { policy?: ChatInteractionPolicy; messageHooks?: MessageSentHook[]; emailSender?: EmailSender } = {}): Promise<NestFastifyApplication> {
+export async function authApp(source: DataSource, hooks: LogoutCleanupHook[] = [], avatarStorage?: AvatarStorage, listingMediaStorage?: ListingMediaStorage, chat: { policy?: ChatInteractionPolicy; messageHooks?: MessageSentHook[]; emailSender?: EmailSender } = {}, logStream?: { write(line: string): void }): Promise<NestFastifyApplication> {
   const config = loadConfig({ NODE_ENV: "test", AUTH_RATE_LIMIT_SECRET: "test-secret-not-for-deployment-123456" });
   const builder = Test.createTestingModule({
     imports: [TestDataSourceModule.register(source), AuthModule.register(config), ListingsModule.register(config), ChatModule.register(config), VerificationModule.register(config)],
@@ -40,7 +40,9 @@ export async function authApp(source: DataSource, hooks: LogoutCleanupHook[] = [
   if (chat.messageHooks) builder.overrideProvider(MESSAGE_SENT_HOOKS).useValue(chat.messageHooks);
   if (chat.emailSender) builder.overrideProvider(EMAIL_SENDER).useValue(chat.emailSender);
   const module = await builder.compile();
-  const app = module.createNestApplication<NestFastifyApplication>(new FastifyAdapter({ requestIdHeader: false, bodyLimit: 16384 }), { logger: false });
+  const app = module.createNestApplication<NestFastifyApplication>(new FastifyAdapter({
+    requestIdHeader: false, bodyLimit: 16384, logger: logStream ? { stream: logStream } : false,
+  }), { logger: false });
   configureHttp(app);
   configureApiDocs(app);
   await app.init();
