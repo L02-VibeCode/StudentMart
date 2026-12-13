@@ -29,6 +29,8 @@ export function configureApiDocs(app: NestFastifyApplication): void {
   // Discover implemented routes in Nest, then enrich them with the canonical contract.
   // Planned endpoints from the contract must not appear as callable implementations.
   document.components = { ...contract.components, ...document.components,
+    parameters: { ...listings.components?.parameters, ...contract.components?.parameters, ...document.components?.parameters },
+    headers: { ...listings.components?.headers, ...contract.components?.headers, ...document.components?.headers },
     schemas: { ...contract.components?.schemas, ...listings.components?.schemas, ...chat.components?.schemas,
       ...schoolVerification.components?.schemas, ...document.components?.schemas } };
   for (const path of Object.keys(document.paths)) {
