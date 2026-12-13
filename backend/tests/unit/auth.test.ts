@@ -82,6 +82,9 @@ it("requires a secret and returns safe HTTP errors for invalid login and bearer 
       "/api/v1/me/listings",
       "/api/v1/me/listings/{listingId}",
       "/api/v1/me/listings/{listingId}/transitions",
+      "/api/v1/me/school-verification",
+      "/api/v1/me/school-verification/challenges",
+      "/api/v1/me/school-verification/verify",
     ]);
     expect(paths["/api/v1/listings"].get.operationId).toBe("listPublicListings");
     expect(paths["/api/v1/listings"].get.security).toEqual([]);
