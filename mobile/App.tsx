@@ -34,7 +34,7 @@ import { createProfileEditModel } from "./src/features/profile/business/profile-
 import { createProfileEditRepository } from "./src/features/profile/data/profile-edit-repository";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useSyncExternalStore } from "react";
-import { ActivityIndicator, AppState, BackHandler } from "react-native";
+import { ActivityIndicator, Alert, AppState, BackHandler } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { API_URL } from "./src/shared/config/env";
 import { createRegistrationApi } from "./src/features/auth/data/registration-api";
@@ -53,6 +53,9 @@ import { AuthError, type LoginInput } from "./src/features/auth/business/auth";
 import { createAccountLogoutResources } from "./src/features/auth/business/account-logout-resources";
 import { createProfileRepository } from "./src/features/profile/data/profile-repository";
 import { createProfileModel } from "./src/features/profile/business/profile-model";
+import { NotificationsScreen } from "./src/features/notifications/presentation/notifications-screen";
+import { createNotificationsModel } from "./src/features/notifications/business/notifications";
+import { createNotificationsRepository } from "./src/features/notifications/data/notifications-repository";
 
 const home = createHomeModel(createHomeRepository(API_URL));
 const search = createSearchModel(createSearchRepository(API_URL));
@@ -62,6 +65,19 @@ const register = createRegistrationApi(API_URL);
 // Future account-scoped cache/chat/push adapters register here; public data stays outside this registry.
 const accountResources = createAccountLogoutResources();
 const auth = createAuthCoordinator(createAuthApi(API_URL), credentialStore, Date.now, accountResources);
+const notificationsRepository = createNotificationsRepository(API_URL, auth);
+const notificationModels = new Map<string, ReturnType<typeof createNotificationsModel>>();
+function notificationsFor(accountId: string, epoch: number) {
+  const key = `${accountId}:${epoch}`;
+  let model = notificationModels.get(key);
+  if (!model) { model = createNotificationsModel(notificationsRepository); notificationModels.set(key, model); }
+  return model;
+}
+function disposeNotificationModels(accountId?: string) {
+  for (const [key, model] of notificationModels) {
+    if (!accountId || key.startsWith(`${accountId}:`)) { model.dispose(); notificationModels.delete(key); }
+  }
+}
 const listingCreateRepository = createListingCreateRepository(API_URL, auth);
 // The session is checked by runPrivate; catalog availability is real, not a fake create success.
 // Contact intent re-reads the public listing before login; chat itself is still a separate task.
@@ -100,7 +116,7 @@ function editFor(id:string) {
  return value;
 }
 const profile = createProfileModel(createProfileRepository(auth), auth);
-accountResources.register({ async clearPrivate() { profile.reset(); profileEdit.reset(); avatar.reset(); listingMedia.reset(); listingCreate.reset(); editMedia.reset(); myListings.reset(); listingEdit.reset(); listingActions.reset(); manageModels.forEach(m=>m.dispose());manageModels.clear();editModels.forEach(v=>{v.draft.dispose();v.model.dispose();v.media.dispose();});editModels.clear(); } });
+accountResources.register({ async clearPrivate(accountId) { disposeNotificationModels(accountId); profile.reset(); profileEdit.reset(); avatar.reset(); listingMedia.reset(); listingCreate.reset(); editMedia.reset(); myListings.reset(); listingEdit.reset(); listingActions.reset(); manageModels.forEach(m=>m.dispose());manageModels.clear();editModels.forEach(v=>{v.draft.dispose();v.model.dispose();v.media.dispose();});editModels.clear(); } });
 
 async function cancelLogin() {
   const pendingLogin = auth.getSnapshot().status === "guest" && auth.getSnapshot().busy;
@@ -119,6 +135,10 @@ export default function App() {
   const nav = useSyncExternalStore(navigation.subscribe, navigation.getSnapshot);
   useEffect(() => { void auth.restore(); }, []);
   useEffect(() => {
+    const currentKey = state.status === "authenticated" && state.account ? `${state.account.id}:${state.epoch}` : null;
+    for (const [key, model] of notificationModels) if (key !== currentKey) { model.dispose(); notificationModels.delete(key); }
+  }, [state.status, state.account?.id, state.epoch]);
+  useEffect(() => {
     const subscription = AppState.addEventListener("change", next => {
       // Guest forms have no credential to revalidate; keep autofill/background transitions from discarding them.
       if (next === "active" && ["profile-edit", "listing-media", "compose", "listing-edit"].includes(navigation.getSnapshot().route.name) && auth.getSnapshot().status === "authenticated") {
@@ -130,6 +150,7 @@ export default function App() {
       const route = navigation.getSnapshot().route.name;
       if (["login", "register"].includes(route)) { void cancelLogin(); return true; }
       if (route === "profile-edit" || route === "compose" || route === "listing-edit") return true;
+      if (route === "notifications") { navigation.closeNotifications(); return true; }
       if (["profile-verification"].includes(route)) { void navigation.request({ action: "openPrivateProfile" }); return true; }
       if (route === "search-filter") { navigation.closeFilters(); return true; }
       if (route === "listing") { navigation.backFromListing(); return true; }
@@ -150,6 +171,10 @@ export default function App() {
       onProfile={()=>{void navigation.request({action:"openPrivateProfile"});}}
       onMyListings={()=>{void navigation.request({action:"openMyListings"});}} onEdit={() => navigation.profileDestination("edit")} onVerify={() => navigation.profileDestination("verification")}
       onEndSession={async () => { navigation.resetForLogout(); await auth.endSession(); }} />;
+  } else if (route.name === "notifications" && state.status === "authenticated" && state.account) {
+    screen = <NotificationsScreen key={`${state.account.id}:${state.epoch}`} model={notificationsFor(state.account.id, state.epoch)}
+      onBack={navigation.closeNotifications}
+      onOpenConversation={() => Alert.alert("Hộp thư chưa sẵn sàng", "Thông báo đã được đánh dấu đã đọc. Mở hội thoại sẽ khả dụng sau khi màn hình T11 được tích hợp.")} />;
   } else if (route.name === "listing-media" && state.status === "authenticated") {
     screen = <AuthLayout title="Chuẩn bị ảnh tin đăng" subtitle="Ảnh tải lên được giữ tối đa 24 giờ khi chưa gắn tin. Chức năng đăng tin đang được triển khai riêng; đây chưa phải tin đã đăng."><ListingMediaPicker model={listingMedia} /><AuthButton label="Quay về hồ sơ" onPress={() => { void navigation.request({ action: "openPrivateProfile" }); }} /></AuthLayout>;
   } else if (route.name === "profile-edit" && state.status === "authenticated") {
@@ -183,7 +208,7 @@ export default function App() {
   } else if (route.name === "listing") {
     screen = <ListingDetailScreen id={route.listingId} model={detail} viewerId={state.status==="authenticated"?state.account?.id??null:null} onBack={navigation.backFromListing} onManage={navigation.ownListing} onContact={id=>{void navigation.request({action:"contactListing",listingId:id});}} message={nav.message}/>;
   } else {
-    screen = <HomeScreen model={home} showCategories={route.name==="browse"&&route.categories} onSearch={openSearch} onListing={navigation.openListing} onCreate={() => { void navigation.request({ action: "createListing" }); }} onProfile={() => { void navigation.request({ action: "openPrivateProfile" }); }} message={nav.message || state.message} />;
+    screen = <HomeScreen model={home} showCategories={route.name==="browse"&&route.categories} onSearch={openSearch} onListing={navigation.openListing} onCreate={() => { void navigation.request({ action: "createListing" }); }} onProfile={() => { void navigation.request({ action: "openPrivateProfile" }); }} onNotifications={() => { void navigation.request({ action: "openNotifications" }); }} message={nav.message || state.message} />;
   }
   return <SafeAreaProvider>
     <StatusBar style="dark" />

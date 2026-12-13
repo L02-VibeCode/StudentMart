@@ -1,14 +1,13 @@
 import { BottomNavigation } from "./bottom-navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { featuredCategories, type HomeCategory, type HomeListingType, type HomeModel, type HomeSearchIntent, type PublicListingCard as Card } from "../business/home-model";
 import { PublicListingCard } from "./public-listing-card";
 import { HomeIcon, type HomeIconName } from "./home-icon";
 const types:[HomeListingType,string][]=[["SELL","Tin bán"],["BUY","Tìm mua"],["EXCHANGE","Trao đổi"]];
 const categoryIcon=(code:string):HomeIconName=>code.includes("BOOK")||code.includes("TEXTBOOK")?"book":code.includes("PHONE")||code.includes("TECH")||code.includes("COMPUTER")?"phone":code.includes("FURNITURE")?"furniture":code.includes("CLOTHING")?"shirt":code.includes("OTHER")?"grid":"home";
-function unavailable(kind:"notifications"|"messages"){Alert.alert(kind==="notifications"?"Thông báo chưa sẵn sàng":"Tin nhắn chưa sẵn sàng","Bạn vẫn có thể xem danh mục, đăng tin và quản lý tài khoản. Chức năng này sẽ được bổ sung trong phiên bản sau.");}
-export function HomeScreen({model,onSearch,onListing,onCreate,onProfile,message="",showCategories=false}:{model:HomeModel;onSearch(intent:HomeSearchIntent):void;onListing(id:string):void;onCreate():void;onProfile():void;message?:string;showCategories?:boolean}){
+export function HomeScreen({model,onSearch,onListing,onCreate,onProfile,onNotifications,message="",showCategories=false}:{model:HomeModel;onSearch(intent:HomeSearchIntent):void;onListing(id:string):void;onCreate():void;onProfile():void;onNotifications():void;message?:string;showCategories?:boolean}){
  const state=useSyncExternalStore(model.subscribe,model.getSnapshot);const [allCategories,setAllCategories]=useState(false);const list=useRef<FlatList<Card>>(null);const {width,fontScale}=useWindowDimensions();
  const columns=width<340||fontScale>=1.6?1:2;
  useEffect(()=>{if(model.getSnapshot().catalogStatus==="idle")void model.loadCategories();if(model.getSnapshot().feedStatus==="idle")void model.load();},[model]);
@@ -16,7 +15,7 @@ export function HomeScreen({model,onSearch,onListing,onCreate,onProfile,message=
  useEffect(()=>{if(showCategories)setAllCategories(true);},[showCategories]);
  const categories=allCategories?state.categories:featuredCategories(state.categories);
  const header=<View style={styles.header}>
-  <View style={styles.brandRow}><Text accessibilityRole="header" style={styles.brand}>StudentMart</Text><Pressable accessibilityRole="button" accessibilityLabel="Thông báo" onPress={()=>unavailable("notifications")} style={styles.bell}><HomeIcon name="bell" color="#282828" size={22}/></Pressable></View>
+  <View style={styles.brandRow}><Text accessibilityRole="header" style={styles.brand}>StudentMart</Text><Pressable accessibilityRole="button" accessibilityLabel="Mở thông báo" onPress={onNotifications} style={styles.bell}><HomeIcon name="bell" color="#282828" size={22}/></Pressable></View>
   <View style={styles.search}><Pressable accessibilityRole="button" accessibilityLabel="Tìm kiếm tin đăng" onPress={()=>search()} style={styles.searchIcon}><HomeIcon name="search" color="#777777" size={19}/></Pressable><TextInput accessibilityLabel="Tìm kiếm sản phẩm" placeholder="Tìm kiếm sản phẩm..." placeholderTextColor="#777777" style={styles.searchInput} value={state.query} onChangeText={model.setQuery} maxLength={120} returnKeyType="search" onSubmitEditing={()=>search()}/></View>
   <View style={styles.types}>{types.map(([type,label])=><Pressable key={type} accessibilityRole="tab" accessibilityState={{selected:state.type===type}} onPress={()=>model.selectType(type)} style={[styles.type,state.type===type&&styles.typeActive]}><Text style={[styles.typeText,state.type===type&&styles.typeActiveText]}>{label}</Text></Pressable>)}</View>
   {!!message&&<Text accessibilityRole="alert" style={styles.error}>{message}</Text>}
