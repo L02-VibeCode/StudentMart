@@ -8,7 +8,7 @@ export function FilterScreen({ model, onBack, onApply }: { model: SearchModel; o
   const state = useSyncExternalStore(model.subscribe, model.getSnapshot);
   const [fields, setFields] = useState<FilterFields>(() => filterFields(state.filters)), [errors, setErrors] = useState<Record<string, string>>({});
   useEffect(() => { if (model.getSnapshot().catalogStatus === "idle") void model.loadCatalog(); }, [model]);
-  const set = <K extends keyof FilterFields>(key: K, value: FilterFields[K]) => { setFields(current => ({ ...current, [key]: value, ...(key === "type" && value === "EXCHANGE" ? { min: "", max: "" } : {}) })); setErrors({}); };
+  const set = <K extends keyof FilterFields>(key: K, value: FilterFields[K]) => { setFields(current => ({ ...current, [key]: value, ...(key === "type" && value !== "SELL" ? { min: "", max: "" } : {}) })); setErrors({}); };
   const apply = () => {
     if (state.catalogStatus !== "ready") { setErrors({ catalog: "Chưa tải được danh mục và khu vực. Hãy thử lại." }); return; }
     const result = validateFilterFields(fields, state.catalog); setErrors(result.errors); if (result.filters) onApply(result.filters);
@@ -23,9 +23,9 @@ export function FilterScreen({ model, onBack, onApply }: { model: SearchModel; o
       {(state.catalogStatus === "error" || state.catalogStatus === "idle" || state.catalogStatus === "loading") && <Text style={styles.muted}>{state.catalogStatus === "error" ? "Chưa tải được bộ lọc. Nội dung bạn chọn vẫn được giữ." : "Đang tải danh mục và khu vực…"}</Text>}
       {state.catalogStatus === "error" && <Pressable accessibilityRole="button" style={styles.retry} onPress={() => { void model.loadCatalog(); }}><Text style={styles.orange}>Tải lại danh mục và khu vực</Text></Pressable>}
       <Text style={styles.heading}>Khoảng giá</Text>
-      {fields.type === "EXCHANGE" && <Text style={styles.muted}>Tin trao đổi không lọc theo giá. Khoảng giá đã được bỏ.</Text>}
-      <View style={styles.priceRow}>{([['min', 'Giá / ngân sách tối thiểu', '0 đ'], ['max', 'Giá / ngân sách tối đa', 'Không giới hạn']] as const).map(([key, label, placeholder]) => <View key={key} style={styles.priceField}><Text style={styles.small}>{label}</Text><TextInput accessibilityLabel={label} editable={fields.type !== "EXCHANGE"} keyboardType="number-pad" value={fields[key]} placeholder={placeholder} placeholderTextColor="#777777" style={[styles.input, fields.type === "EXCHANGE" && styles.disabled]} onChangeText={value => set(key, value)} />{!!errors[key] && <Text accessibilityLiveRegion="polite" style={styles.error}>{errors[key]}</Text>}</View>)}</View>
-      {fields.type !== "EXCHANGE" && <Text style={styles.muted}>Khoảng giá áp dụng giá bán hoặc ngân sách đã khai báo. Tin trao đổi và tin tìm mua chưa nêu ngân sách không nằm trong kết quả khi có giới hạn giá.</Text>}
+      {fields.type !== "SELL" && <Text style={styles.muted}>Khoảng giá chỉ áp dụng cho tin bán. Chọn loại “Tin bán” để lọc theo giá.</Text>}
+      <View style={styles.priceRow}>{([['min', 'Giá bán tối thiểu', '0 đ'], ['max', 'Giá bán tối đa', 'Không giới hạn']] as const).map(([key, label, placeholder]) => <View key={key} style={styles.priceField}><Text style={styles.small}>{label}</Text><TextInput accessibilityLabel={label} editable={fields.type === "SELL"} keyboardType="number-pad" value={fields[key]} placeholder={placeholder} placeholderTextColor="#777777" style={[styles.input, fields.type !== "SELL" && styles.disabled]} onChangeText={value => set(key, value)} />{!!errors[key] && <Text accessibilityLiveRegion="polite" style={styles.error}>{errors[key]}</Text>}</View>)}</View>
+      {fields.type === "SELL" && <Text style={styles.muted}>Khoảng giá áp dụng giá bán của tin, đơn vị VND.</Text>}
       {!!errors.catalog && <Text accessibilityRole="alert" style={styles.error}>{errors.catalog}</Text>}
     </ScrollView>
     <View style={styles.footer}><Pressable accessibilityRole="button" accessibilityState={{ disabled: state.catalogStatus === "loading" }} disabled={state.catalogStatus === "loading"} onPress={apply} style={[styles.apply, state.catalogStatus === "loading" && styles.disabled]}><Text style={styles.applyText}>Áp dụng bộ lọc</Text></Pressable></View>
