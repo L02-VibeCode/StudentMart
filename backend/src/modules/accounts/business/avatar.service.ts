@@ -1,7 +1,7 @@
 import { DataSource } from "typeorm";
 import { Account } from "./account.entity";
 import { AvatarCleanup } from "./avatar-cleanup.entity";
-import { privateAccountDto } from "./account-projection";
+import { privateAccountDto, withPrivateProfile } from "./account-projection";
 import type { AvatarStorage, StoredAvatar } from "./avatar-storage";
 import { AuthError } from "../../auth/business/auth-errors";
 export class AvatarService {
@@ -32,7 +32,9 @@ export class AvatarService {
         if (current.loginDisabledAt) throw new AuthError(403, "FORBIDDEN");
         if (current.avatarPublicId) await manager.getRepository(AvatarCleanup).save({accountId, publicId:current.avatarPublicId});
         await repo.update(accountId, {avatarUrl:uploaded.url,avatarPublicId:uploaded.publicId});
-        return privateAccountDto(await repo.findOneOrFail({where:{id:accountId},relations:{declaredSchool:true,area:true}}));
+        const saved = await withPrivateProfile(repo.createQueryBuilder("account"))
+          .where("account.id = :accountId", { accountId }).getOneOrFail();
+        return privateAccountDto(saved);
       });
       await this.cleanup(accountId); return result;
     } catch (error) {

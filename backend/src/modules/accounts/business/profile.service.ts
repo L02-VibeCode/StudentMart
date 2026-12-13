@@ -2,7 +2,7 @@ import { DataSource, QueryFailedError } from "typeorm";
 import { ZodError } from "zod";
 import { Account } from "./account.entity";
 import { School, Area } from "./catalog.entity";
-import { privateAccountDto } from "./account-projection";
+import { privateAccountDto, withPrivateProfile } from "./account-projection";
 export type UpdateProfileInput = { displayName?: string; bio?: string | null; declaredSchoolId?: string | null; areaId?: string | null };
 export type SchoolCatalogInput = Pick<School, "code" | "name">;
 export type SchoolCatalogUpdate = Partial<SchoolCatalogInput>;
@@ -68,7 +68,8 @@ export class ProfileService {
         }
       }
       await accounts.update({ id: accountId }, input);
-      const saved = await accounts.findOneOrFail({ where: { id: accountId }, relations: { declaredSchool: true, area: true } });
+      const saved = await withPrivateProfile(accounts.createQueryBuilder("account"))
+        .where("account.id = :accountId", { accountId }).getOneOrFail();
       return privateAccountDto(saved);
     });
   }
