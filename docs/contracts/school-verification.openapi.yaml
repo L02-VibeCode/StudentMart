@@ -1,0 +1,249 @@
+openapi: 3.0.3
+info:
+  title: Xác thực email trường StudentMart
+  version: 1.0.0
+  description: >-
+    Tùy chọn cho thành viên đã đăng nhập. Nhãn chỉ xác nhận quyền truy cập email trường
+    tại thời điểm xác thực. Trường lấy từ miền đã xác thực, độc lập với trường tự khai.
+    Mã gồm 6 chữ số, có hạn 10 phút, dùng một lần và bị khóa sau 5 lần sai.
+    Mọi phản hồi đều không chứa mã hay địa chỉ email đầy đủ.
+    HTTP 410 OTP_EXPIRED nghĩa là mã hết hạn, bị thay, đã dùng, đã khóa, gửi lỗi
+    hoặc đang gửi. Đây không phải lỗi hết hạn khóa idempotency.
+servers:
+  - url: /api/v1
+security:
+  - bearerSession: []
+paths:
+  /me/school-verification:
+    get:
+      operationId: getSchoolVerification
+      summary: Xem nhãn và yêu cầu xác thực đang chờ
+      description: >-
+        pendingChallenge chỉ có giá trị với mã PENDING còn hạn của chu kỳ email hiện tại.
+        Nếu mất phản hồi khi yêu cầu mã, gọi lại GET. Nếu giá trị là null trong lúc có thể
+        vẫn đang gửi, đợi rồi tải lại. Không suy ra lần gửi trước đã thất bại và không tự gửi mã mới.
+      responses:
+        '200':
+          description: Trạng thái riêng của tài khoản hiện tại.
+          headers: &private
+            Cache-Control: &noStore
+              required: true
+              schema: { type: string, enum: [no-store] }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SchoolVerificationResponse' }
+        '401': &unauthorized
+          description: UNAUTHENTICATED hoặc SESSION_EXPIRED.
+          headers: *private
+          content: &error
+            application/json:
+              schema: { $ref: '#/components/schemas/SchoolVerificationError' }
+        '403': &forbidden
+          description: FORBIDDEN khi tài khoản bị hạn chế.
+          headers: *private
+          content: *error
+        default: &server
+          description: SERVICE_UNAVAILABLE hoặc INTERNAL_ERROR.
+          headers: *private
+          content: *error
+  /me/school-verification/challenges:
+    post:
+      operationId: requestSchoolEmailChallenge
+      summary: Yêu cầu mã mới qua email trường
+      description: >-
+        Miền phải khớp chính xác một miền đang bật. Mỗi tài khoản chờ 60 giây giữa hai lần gửi.
+        Tối đa 5 yêu cầu mỗi giờ cho mỗi tài khoản và 5 cho mỗi địa chỉ.
+        Mã gửi lỗi hoặc đang gửi quá 2 phút vẫn tính hạn mức giờ nhưng bỏ qua thời gian chờ.
+        Khi lưu yêu cầu cho email khác, nhãn cũ bị thu hồi ngay cả khi gửi lỗi.
+        Đây là ngoại lệ với quy tắc theo key của UF03. Không dùng Idempotency-Key.
+        Nếu mất phản hồi hoặc nhận 410, gọi GET /me/school-verification.
+        Nếu pendingChallenge là null, đợi rồi đọc lại, không tự gửi thêm mã.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SchoolVerificationChallengeRequest' }
+      responses:
+        '202':
+          description: Đã tiếp nhận yêu cầu, chưa đảm bảo thư tới hộp thư.
+          headers: *private
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SchoolVerificationChallengeResponse' }
+        '400':
+          description: VALIDATION_ERROR hoặc UNSUPPORTED_SCHOOL_DOMAIN.
+          headers: *private
+          content: *error
+        '401': *unauthorized
+        '403': *forbidden
+        '409':
+          description: ALREADY_VERIFIED cho chính email đã xác thực của tài khoản này.
+          headers: *private
+          content: *error
+        '410':
+          description: OTP_EXPIRED khi gửi xong nhưng mã đã bị thay, hết hạn hoặc gửi quá 2 phút.
+          headers: *private
+          content: *error
+        '429':
+          description: RATE_LIMITED. Đợi đủ cả thời gian chờ lẫn hạn mức theo tài khoản và email.
+          headers:
+            Cache-Control: *noStore
+            Retry-After:
+              required: true
+              description: Số giây phải đợi, làm tròn lên.
+              schema: { type: integer, minimum: 1 }
+          content: *error
+        '503':
+          description: EMAIL_DELIVERY_FAILED hoặc SERVICE_UNAVAILABLE.
+          headers: *private
+          content: *error
+        default: *server
+  /me/school-verification/verify:
+    post:
+      operationId: verifySchoolEmail
+      summary: Xác minh mã của tài khoản đang đăng nhập
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SchoolVerificationVerifyRequest' }
+      responses:
+        '200':
+          description: Đã xác thực email trường.
+          headers: *private
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SchoolVerificationVerifyResponse' }
+        '400':
+          description: VALIDATION_ERROR, OTP_INVALID hoặc UNSUPPORTED_SCHOOL_DOMAIN.
+          headers: *private
+          content: *error
+        '401': *unauthorized
+        '403': *forbidden
+        '404':
+          description: NOT_FOUND khi yêu cầu không tồn tại hoặc của tài khoản khác.
+          headers: *private
+          content: *error
+        '409':
+          description: SCHOOL_EMAIL_IN_USE chỉ xuất hiện sau khi nhập đúng mã.
+          headers: *private
+          content: *error
+        '410':
+          description: OTP_EXPIRED. Yêu cầu không còn hiệu lực hoặc chưa gửi xong.
+          headers: *private
+          content: *error
+        default: *server
+components:
+  securitySchemes:
+    bearerSession:
+      type: http
+      scheme: bearer
+  schemas:
+    SchoolVerificationChallengeRequest:
+      type: object
+      additionalProperties: false
+      required: [email]
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 254
+          description: Bỏ khoảng trắng hai đầu và chuyển chữ thường trước khi kiểm tra.
+    SchoolVerificationVerifyRequest:
+      type: object
+      additionalProperties: false
+      required: [challengeId, code]
+      properties:
+        challengeId: { type: string, format: uuid }
+        code: { type: string, pattern: '^[0-9]{6}$', writeOnly: true }
+    SchoolVerificationSchool:
+      type: object
+      nullable: true
+      additionalProperties: false
+      required: [id, name]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, minLength: 1 }
+    SchoolVerificationStatus:
+      type: object
+      additionalProperties: false
+      required: [status, school, verifiedAt]
+      oneOf: &states
+        - properties:
+            status: { enum: [UNVERIFIED] }
+            school: { enum: [null] }
+            verifiedAt: { enum: [null] }
+        - properties:
+            status: { enum: [VERIFIED] }
+            school: { type: object }
+            verifiedAt: { type: string }
+      properties:
+        status: &status { type: string, enum: [UNVERIFIED, VERIFIED] }
+        school: &school { $ref: '#/components/schemas/SchoolVerificationSchool' }
+        verifiedAt: &date { type: string, format: date-time, nullable: true }
+    SchoolVerificationChallenge:
+      type: object
+      additionalProperties: false
+      required: &challengeFields [id, maskedEmail, expiresAt, resendAvailableAt, attemptsRemaining]
+      properties: &challengeProperties
+        id: { type: string, format: uuid }
+        maskedEmail:
+          type: string
+          pattern: '^[^@\s]?\*{3}@[^@\s]+$'
+          description: Chỉ giữ ký tự đầu nếu phần trước @ dài ít nhất hai ký tự.
+        expiresAt: { type: string, format: date-time }
+        resendAvailableAt:
+          type: string
+          format: date-time
+          description: Thời điểm hết thời gian chờ 60 giây. Hạn mức giờ vẫn áp dụng.
+        attemptsRemaining: { type: integer, minimum: 1, maximum: 5 }
+    SchoolVerificationChallengeResponse:
+      type: object
+      additionalProperties: false
+      required: [challenge]
+      properties:
+        challenge: { $ref: '#/components/schemas/SchoolVerificationChallenge' }
+    SchoolVerificationVerifyResponse:
+      type: object
+      additionalProperties: false
+      required: [schoolVerification]
+      properties:
+        schoolVerification: { $ref: '#/components/schemas/SchoolVerificationStatus' }
+    SchoolVerificationResponse:
+      type: object
+      additionalProperties: false
+      required: [verification]
+      properties:
+        verification:
+          type: object
+          additionalProperties: false
+          required: [status, school, verifiedAt, pendingChallenge]
+          oneOf: *states
+          properties:
+            status: *status
+            school: *school
+            verifiedAt: *date
+            pendingChallenge:
+              type: object
+              nullable: true
+              additionalProperties: false
+              required: *challengeFields
+              properties: *challengeProperties
+    SchoolVerificationError:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          required: [code, message, requestId]
+          properties:
+            code:
+              type: string
+              enum: [VALIDATION_ERROR, UNAUTHENTICATED, SESSION_EXPIRED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, PAYLOAD_TOO_LARGE, UNSUPPORTED_MEDIA_TYPE, SERVICE_UNAVAILABLE, INTERNAL_ERROR, UNSUPPORTED_SCHOOL_DOMAIN, ALREADY_VERIFIED, SCHOOL_EMAIL_IN_USE, OTP_INVALID, OTP_EXPIRED, EMAIL_DELIVERY_FAILED]
+            message: { type: string, minLength: 1 }
+            requestId: { type: string, minLength: 1, maxLength: 128 }
+            fields:
+              type: object
+              additionalProperties: { type: string }

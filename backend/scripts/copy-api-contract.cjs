@@ -10,3 +10,4 @@ copyFileSync(
 
 copyFileSync(resolve(__dirname, '../../docs/contracts/listings.openapi.yaml'), resolve(destination, 'listings.openapi.yaml'));
 copyFileSync(resolve(__dirname, '../../docs/contracts/chat.openapi.yaml'), resolve(destination, 'chat.openapi.yaml'));
+copyFileSync(resolve(__dirname, '../../docs/contracts/school-verification.openapi.yaml'), resolve(destination, 'school-verification.openapi.yaml'));
