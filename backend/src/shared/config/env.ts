@@ -19,6 +19,13 @@ const envSchema = z.object({
       return false;
     }
   }, "DATABASE_URL must be a PostgreSQL URL with a host and database name").optional(),
+  SMTP_HOST: z.string().min(1).optional(),
+  SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(1025),
+  SMTP_USER: z.string().optional(),
+  SMTP_PASSWORD: z.string().optional(),
+  SMTP_FROM: z.string().email().default("studentmart@example.test"),
+  // Explicit exact-domain allowlist, keyed by School.code. No suffix matching.
+  SCHOOL_EMAIL_DOMAINS: z.string().default("{}"),
 });
 
 export type AppConfig = z.infer<typeof envSchema>;

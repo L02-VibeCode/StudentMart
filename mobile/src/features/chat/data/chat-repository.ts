@@ -1,0 +1,32 @@
+import type { AuthCoordinator } from "../../auth/business/auth-coordinator";
+import { AuthError } from "../../auth/business/auth";
+import { featureHttp } from "../../../shared/data/feature-http";
+import type { ChatRepository, Message } from "../business/chat";
+const uuid = (x: unknown): x is string => typeof x === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(x);
+const invalid = () => new AuthError("INVALID_RESPONSE", "Không tải được dữ liệu hội thoại hợp lệ.");
+export function parseMessage(value: unknown): Message {
+  const m = value as { id?: unknown; senderId?: unknown; clientMessageId?: unknown; seq?: unknown; text?: unknown; createdAt?: unknown } | null;
+  if (!m || !uuid(m.id) || !uuid(m.senderId) || !(m.clientMessageId === null || uuid(m.clientMessageId)) || !Number.isInteger(m.seq) || typeof m.text !== "string" || typeof m.createdAt !== "string" || !Number.isFinite(Date.parse(m.createdAt))) throw invalid();
+  return { id: m.id, senderId: m.senderId, clientId: m.clientMessageId as string | null, seq: m.seq as number, body: m.text, createdAt: m.createdAt };
+}
+export function createChatRepository(origin: string, auth: AuthCoordinator): ChatRepository {
+  const http = featureHttp(origin, auth);
+  const path = (id: string) => { if (!uuid(id)) throw invalid(); return `/conversations/${id}`; };
+  return {
+    async inbox(cursor = "") {
+      const r = await http.private(`/conversations?limit=30${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`);
+      if (!Array.isArray(r.items) || !(r.nextCursor === null || typeof r.nextCursor === "string")) throw invalid();
+      return { items: r.items.map((c: any) => {
+        if (!uuid(c.id) || !uuid(c.listing?.id) || typeof c.listing.title !== "string" || !uuid(c.counterpart?.id) || typeof c.counterpart.displayName !== "string" || !Number.isInteger(c.unreadCount)) throw invalid();
+        return { id: c.id, listing: c.listing, peer: c.counterpart, lastMessage: c.lastMessage ? parseMessage(c.lastMessage) : null, unread: c.unreadCount };
+      }), nextCursor: r.nextCursor };
+    },
+    async history(id, before) {
+      const r = await http.private(`${path(id)}/messages?limit=50${before ? `&before=${encodeURIComponent(before)}` : ""}`);
+      if (!Array.isArray(r.items) || !(r.nextCursor === null || /^\d+$/.test(String(r.nextCursor)))) throw invalid();
+      return { items: r.items.map(parseMessage), nextBefore: r.nextCursor };
+    },
+    async send(id, body, clientId) { return parseMessage((await http.private(`${path(id)}/messages`, { text: body }, { "Idempotency-Key": clientId })).message); },
+    async read(id, seq) { await http.private(`${path(id)}/read`, { seq }); },
+  };
+}

@@ -14,14 +14,17 @@ import { AuthController } from "./presentation/auth.controller";
 import { SessionGuard } from "./presentation/session.guard";
 import { ResourceAccessGuard } from "./presentation/resource-access.guard";
 import { LOGOUT_CLEANUP_HOOKS, type LogoutCleanupHook } from "./business/logout-cleanup";
+import { SchoolVerificationController } from "../verification/school-verification.controller";
+import { SchoolVerificationService, SmtpOtpMailer } from "../verification/school-verification.service";
 
 @Module({})
 export class AuthModule {
   static register(config: AppConfig): DynamicModule {
     if (!config.AUTH_RATE_LIMIT_SECRET) throw new Error("Configure AUTH_RATE_LIMIT_SECRET before starting authentication");
     return {
-      module: AuthModule, controllers: [AuthController, ProfileController, AvatarController],
+      module: AuthModule, controllers: [SchoolVerificationController, AuthController, ProfileController, AvatarController],
       providers: [
+        { provide: SchoolVerificationService, inject: [DataSource], useFactory: (source: DataSource) => new SchoolVerificationService(source, config, new SmtpOtpMailer(config)) },
         { provide: AVATAR_STORAGE, useFactory: () => new CloudinaryAvatarStorage(config) },
         { provide: AvatarService, inject: [DataSource, AVATAR_STORAGE], useFactory: (source:DataSource,storage:AvatarStorage) => new AvatarService(source,storage) },
         { provide: ProfileService, inject: [DataSource], useFactory: (source: DataSource) => new ProfileService(source) },

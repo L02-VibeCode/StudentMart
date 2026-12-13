@@ -3,8 +3,14 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { AuthButton } from "../../auth/presentation/auth-components";
 import { BottomNavigation } from "../../listings/presentation/bottom-navigation";
 import { HomeIcon } from "../../listings/presentation/home-icon";
+import type { PrivateAccount } from "../../auth/business/auth";
+import type { AuthCoordinator } from "../../auth/business/auth-coordinator";
+import { SchoolVerificationForm } from "./school-verification-form";
 
 type Props = {
+  origin?: string;
+  auth?: AuthCoordinator;
+  account?: PrivateAccount;
   verified: boolean;
   onBack(): void;
   onHome(): void;
@@ -13,7 +19,7 @@ type Props = {
   onProfile(): void;
 };
 
-export function SchoolVerificationScreen({ verified, onBack, onHome, onCategories, onCreate, onProfile }: Props) {
+export function SchoolVerificationScreen({ origin, auth, account, verified, onBack, onHome, onCategories, onCreate, onProfile }: Props) {
   return <SafeAreaView style={styles.safe} edges={["top", "left", "right", "bottom"]}>
     <ScrollView contentContainerStyle={styles.page}>
       <View style={styles.content}>
@@ -27,11 +33,11 @@ export function SchoolVerificationScreen({ verified, onBack, onHome, onCategorie
           <View style={[styles.iconCircle, verified && styles.iconVerified]}>
             <HomeIcon name="mail" color={verified ? "#246341" : "#B64800"} size={28} />
           </View>
-          <Text style={styles.statusTitle}>{verified ? "Email trường đã xác thực" : "Tính năng đang được hoàn thiện"}</Text>
+          <Text style={styles.statusTitle}>{verified ? "Email trường đã xác thực" : "Xác thực email trường"}</Text>
           <Text style={styles.description}>
             {verified
               ? "Tài khoản của bạn đã có trạng thái xác thực từ máy chủ."
-              : "Hiện chưa thể gửi mã xác thực trong ứng dụng. Chúng tôi sẽ thông báo khi luồng này sẵn sàng."}
+              : "Chọn trường và nhận mã OTP qua email trường để xác thực tài khoản."}
           </Text>
           <View style={[styles.statusBadge, verified ? styles.badgeVerified : styles.badgePending]}>
             <Text style={[styles.statusBadgeText, verified ? styles.badgeVerifiedText : styles.badgePendingText]}>
@@ -44,7 +50,7 @@ export function SchoolVerificationScreen({ verified, onBack, onHome, onCategorie
           <Text style={styles.infoText}>Xác thực email trường là tùy chọn. Nhãn chỉ xác nhận quyền truy cập email tại thời điểm xác thực; không bảo đảm danh tính, độ tin cậy hay chất lượng sản phẩm.</Text>
         </View>
         {!verified && <Text style={styles.availabilityNote}>Bạn vẫn có thể sử dụng các chức năng được phép khi chưa xác thực. Email đăng nhập không được tự động xem là email trường.</Text>}
-        <AuthButton label="Quay về hồ sơ" onPress={onBack} />
+        {origin && auth && account ? <SchoolVerificationForm origin={origin} auth={auth} account={account} onBack={onBack} /> : <AuthButton label="Quay về hồ sơ" onPress={onBack} />}
       </View>
     </ScrollView>
     <BottomNavigation active="profile" onHome={onHome} onCategories={onCategories} onCreate={onCreate} onProfile={onProfile} />

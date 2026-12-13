@@ -13,6 +13,7 @@ import { configureHttp } from "../../src/shared/http/configure-http";
 import { configureApiDocs } from "../../src/shared/http/api-docs";
 import { AVATAR_STORAGE, type AvatarStorage } from "../../src/modules/accounts/business/avatar-storage";
 import { LOGOUT_CLEANUP_HOOKS, type LogoutCleanupHook } from "../../src/modules/auth/business/logout-cleanup";
+import { SchoolVerificationService } from "../../src/modules/verification/school-verification.service";
 
 class TestDataSourceModule {
   static register(source: DataSource): DynamicModule {
@@ -27,7 +28,7 @@ class TestDataSourceModule {
 Module({})(TestDataSourceModule);
 Global()(TestDataSourceModule);
 
-export async function authApp(source: DataSource, hooks: LogoutCleanupHook[] = [], avatarStorage?: AvatarStorage, listingMediaStorage?: ListingMediaStorage, chat: { policy?: ChatInteractionPolicy; messageHooks?: MessageSentHook[] } = {}): Promise<NestFastifyApplication> {
+export async function authApp(source: DataSource, hooks: LogoutCleanupHook[] = [], avatarStorage?: AvatarStorage, listingMediaStorage?: ListingMediaStorage, chat: { policy?: ChatInteractionPolicy; messageHooks?: MessageSentHook[] } = {}, verification?: SchoolVerificationService): Promise<NestFastifyApplication> {
   const config = loadConfig({ NODE_ENV: "test", AUTH_RATE_LIMIT_SECRET: "test-secret-not-for-deployment-123456" });
   const builder = Test.createTestingModule({
     imports: [TestDataSourceModule.register(source), AuthModule.register(config), ListingsModule.register(config), ChatModule.register(config)],
@@ -36,6 +37,7 @@ export async function authApp(source: DataSource, hooks: LogoutCleanupHook[] = [
   if(listingMediaStorage)builder.overrideProvider(LISTING_MEDIA_STORAGE).useValue(listingMediaStorage);
   if (chat.policy) builder.overrideProvider(CHAT_INTERACTION_POLICY).useValue(chat.policy);
   if (chat.messageHooks) builder.overrideProvider(MESSAGE_SENT_HOOKS).useValue(chat.messageHooks);
+  if (verification) builder.overrideProvider(SchoolVerificationService).useValue(verification);
   const module = await builder.compile();
   const app = module.createNestApplication<NestFastifyApplication>(new FastifyAdapter({ requestIdHeader: false, bodyLimit: 16384 }), { logger: false });
   configureHttp(app);

@@ -21,6 +21,33 @@ function setup(initial: Credential | null = null) {
 }
 
 describe("session bootstrap and request guards", () => {
+  it("opens the server conversation after contact, and removes private chat navigation on logout", async () => {
+    const { auth, gateway, nav } = setup();
+    await auth.login(loginInput);
+    const conversationId = "22222222-2222-4222-8222-222222222222";
+    gateway.checkContact.mockResolvedValueOnce({ conversationId });
+    await nav.request({ action: "contactListing", listingId });
+    expect(nav.getSnapshot().route).toEqual({ name: "conversation", conversationId });
+    await auth.endSession();
+    expect(nav.getSnapshot().route.name).not.toBe("conversation");
+    expect(auth.getSnapshot().account).toBeNull();
+    nav.dispose();
+  });
+
+  it("does not open a late conversation response after the session has ended", async () => {
+    const { auth, gateway, nav } = setup();
+    await auth.login(loginInput);
+    const pending = deferred<{ conversationId: string }>();
+    gateway.checkContact.mockImplementationOnce(() => pending.promise);
+    const contact = nav.request({ action: "contactListing", listingId });
+    await vi.waitFor(() => expect(gateway.checkContact).toHaveBeenCalled());
+    await auth.endSession();
+    pending.resolve({ conversationId: "22222222-2222-4222-8222-222222222222" });
+    await contact;
+    expect(nav.getSnapshot().route.name).not.toBe("conversation");
+    nav.dispose();
+  });
+
   it("waits for server verification without switching to the login route", async () => {
     const { auth, api, nav } = setup(credential());
     const pending = deferred<ReturnType<typeof account>>();

@@ -32,7 +32,7 @@ export class AvatarService {
         if (current.loginDisabledAt) throw new AuthError(403, "FORBIDDEN");
         if (current.avatarPublicId) await manager.getRepository(AvatarCleanup).save({accountId, publicId:current.avatarPublicId});
         await repo.update(accountId, {avatarUrl:uploaded.url,avatarPublicId:uploaded.publicId});
-        return privateAccountDto(await repo.findOneOrFail({where:{id:accountId},relations:{declaredSchool:true,area:true}}));
+        return privateAccountDto(await repo.findOneOrFail({where:{id:accountId},relations:{declaredSchool:true,area:true,verifiedSchool:true}}));
       });
       await this.cleanup(accountId); return result;
     } catch (error) {

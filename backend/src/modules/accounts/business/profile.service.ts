@@ -7,6 +7,7 @@ export type UpdateProfileInput = { displayName?: string; bio?: string | null; de
 export type SchoolCatalogInput = Pick<School, "code" | "name">;
 export type SchoolCatalogUpdate = Partial<SchoolCatalogInput>;
 import { AuthError } from "../../auth/business/auth-errors";
+import { SchoolEmailChallenge } from "../../verification/school-challenge.entity";
 
 function isSchoolCodeConflict(error: unknown): boolean {
   return error instanceof QueryFailedError
@@ -47,8 +48,8 @@ export class ProfileService {
       const schools = manager.getRepository(School);
       const school = await schools.findOne({ where: { id }, lock: { mode: "pessimistic_write" } });
       if (!school) throw new AuthError(404, "NOT_FOUND");
-      const references = await manager.getRepository(Account).countBy({ declaredSchoolId: id });
-      if (references > 0) throw new AuthError(409, "CATALOG_IN_USE");
+      const references = await manager.getRepository(Account).count({ where: [{ declaredSchoolId: id }, { verifiedSchoolId: id }] });
+      if (references > 0 || await manager.getRepository(SchoolEmailChallenge).countBy({ schoolId: id }) > 0) throw new AuthError(409, "CATALOG_IN_USE");
       await schools.remove(school);
     });
   }
@@ -68,7 +69,7 @@ export class ProfileService {
         }
       }
       await accounts.update({ id: accountId }, input);
-      const saved = await accounts.findOneOrFail({ where: { id: accountId }, relations: { declaredSchool: true, area: true } });
+      const saved = await accounts.findOneOrFail({ where: { id: accountId }, relations: { declaredSchool: true, area: true, verifiedSchool: true } });
       return privateAccountDto(saved);
     });
   }

@@ -3,6 +3,7 @@ import {
   ManyToOne,
   JoinColumn,
   Check,
+  Index,
   CreateDateColumn,
   Entity,
   PrimaryGeneratedColumn,
@@ -17,6 +18,8 @@ export enum AccountRole {
 }
 
 @Entity({ name: "Account" })
+@Index("UQ_Account_verified_school_email", ["verifiedSchoolEmail"], { unique: true, where: '"verified_school_email" IS NOT NULL' })
+@Check("CHK_Account_school_verification", '("verified_school_id" IS NULL AND "verified_school_email" IS NULL AND "school_verified_at" IS NULL) OR ("verified_school_id" IS NOT NULL AND "verified_school_email" IS NOT NULL AND "school_verified_at" IS NOT NULL)')
 @Check("CHK_Account_email_normalized", '"email" = lower(btrim("email"))')
 export class Account {
   @PrimaryGeneratedColumn("uuid")
@@ -49,6 +52,16 @@ export class Account {
 
   @Column({ type: "varchar", length: 500, nullable: true })
   bio!: string | null;
+
+  @Column({ name: "verified_school_id", type: "uuid", nullable: true })
+  verifiedSchoolId!: string | null;
+  @ManyToOne(() => School, { nullable: true, onDelete: "RESTRICT" })
+  @JoinColumn({ name: "verified_school_id" })
+  verifiedSchool!: School | null;
+  @Column({ name: "verified_school_email", type: "varchar", length: 254, nullable: true, select: false })
+  verifiedSchoolEmail!: string | null;
+  @Column({ name: "school_verified_at", type: "timestamptz", nullable: true })
+  schoolVerifiedAt!: Date | null;
 
   @Column({
     type: "enum",

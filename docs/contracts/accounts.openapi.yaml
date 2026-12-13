@@ -141,7 +141,8 @@ paths:
         session. Returns stored bio (nullable); client accountId parameters never choose
         another identity. Catalog/media sources are not yet integrated, so declaredSchool,
         area and avatarUrl remain null. Until TASK-18 exists, schoolVerification is
-        UNVERIFIED with school/verifiedAt null. No listing statistics are fabricated.
+        UNVERIFIED with school/verifiedAt null until school email OTP verification succeeds;
+        VERIFIED includes the independently verified school and timestamp. No listing statistics are fabricated.
       responses:
         '200':
           $ref: '#/components/responses/PrivateAccount'

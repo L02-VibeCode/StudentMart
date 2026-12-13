@@ -2,6 +2,56 @@
 
 ## Local development
 
+### Seed dữ liệu demo và xác thực email trường
+
+Từ repository root, sau khi PostgreSQL đang chạy và `backend/.env` đã có
+`DATABASE_URL`, chạy:
+
+```powershell
+.\scripts\seed-data.ps1
+```
+
+Lệnh build backend, chạy migration đang chờ rồi thêm 100 tài khoản, 500 tin đăng,
+200 hội thoại và 1.200 tin nhắn. Ảnh là placeholder HTTPS, không upload Cloudinary.
+50 tài khoản có trạng thái xác thực trường tổng hợp để thử UI; seed không gửi OTP.
+Mật khẩu dùng chung được lưu riêng tại `.seed-data/credentials.json` (Git ignore),
+không in ra terminal. Không chia sẻ hoặc commit file này.
+
+Seed chỉ cho database local ở development/test. Chạy lại dùng cùng ID, không reset
+dữ liệu, và dừng nếu danh tính hoặc credential demo không khớp. Không tự seed khi
+API khởi động. `synchronize` và `migrationsRun` luôn false.
+
+Để bật OTP thật, điền `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`,
+`SMTP_FROM` và `SCHOOL_EMAIL_DOMAINS` trong `backend/.env` theo mẫu. Allowlist là
+JSON map `School.code` sang domain chính xác; không tự tin cậy `.edu.vn` hay
+subdomain. OTP hết hạn sau 10 phút, tối đa 5 lần thử; gửi lại sau 60 giây và tối đa
+5 lần/giờ. Không xác thực vẫn dùng được đăng tin và chat.
+
+Trong app vào **Cá nhân → Xác thực email trường**. Chat dùng HTTP polling 5 giây khi
+hội thoại đang mở; chỉ thành viên được xem/gửi, có cursor lịch sử, mốc unread và
+idempotency khi thử gửi lại. Chat chưa có WebSocket/push.
+Xem [API và kiểm chứng](docs/implementation/seed-chat-verification.md).
+
+### PostgreSQL với Docker Desktop trên Windows
+
+Copy `.env.example` thành `.env` ở root, đặt `POSTGRES_PASSWORD` ngẫu nhiên; copy
+`backend/.env.example` thành `backend/.env` và đặt `DATABASE_URL` khớp thông tin
+database (host `127.0.0.1`, port mặc định `55432`). Đặt
+`AUTH_RATE_LIMIT_SECRET` ngẫu nhiên ít nhất 32 ký tự.
+
+```powershell
+docker compose up -d --wait
+pnpm run setup
+pnpm --filter studentmart-backend migration:run
+pnpm --filter studentmart-backend db:check
+pnpm run dev
+```
+
+Compose chỉ chạy PostgreSQL; NestJS và Expo chạy trên Windows. Named volume giữ dữ
+liệu sau khi dừng/tạo lại container. Dùng `docker compose stop` để dừng; tránh
+`docker compose down -v` nếu cần giữ database. Nếu port 55432 đang bận, đổi
+`POSTGRES_PORT` và port trong `DATABASE_URL` tương ứng.
+
 GitHub workflows and agent skills are local-only: `.github/` and `.agents/` are excluded from Git. Automatic CI/CD is not configured by this branch; run the checks below locally. See [CI/CD reference and current status](docs/ci-cd.md).
 
 The starter uses **React Native + Expo (SDK 58)** in `mobile/` and **NestJS 11 + Fastify** in `backend/`, both with TypeScript. Use Node.js 22.13+ on the 22.x line, 24.3+ on the 24.x line, or 26+, with pnpm 10.34.3. The root pnpm workspace manages both applications with one `pnpm-lock.yaml`.
@@ -29,9 +79,22 @@ Các script tự xác định repository root nên có thể gọi từ thư m�
 
 `pnpm run dev` starts the API on port 3000 and Expo on port 8081. Scan the QR code with an Expo Go version compatible with SDK 58 (see [Expo Go downloads](https://expo.dev/go)), or use an emulator/development build. iOS Simulator requires macOS; physical iPhones can connect to Expo from Windows.
 
+If Expo Go says the phone and Expo CLI are signed in as different accounts, sign in
+to the same Expo account on both. Expo credentials are separate from StudentMart
+accounts. Keep Metro running and use a second PowerShell terminal from the repo root:
+
+```powershell
+pnpm --filter studentmart-mobile exec expo login
+pnpm --filter studentmart-mobile exec expo whoami
+```
+
+`whoami` should show the same username as Expo Go. If changing from another CLI
+account, stop Metro with Ctrl+C, log in again and restart with
+`pnpm --filter studentmart-mobile exec expo start --lan`.
+
 For a physical phone in LAN development, the app uses Metro's host on port 3000 automatically when `EXPO_PUBLIC_API_URL` is unset or blank. For a separate API host/port or a release build, set this variable in `mobile/.env` to the API origin (e.g. `http://<computer-LAN-IP>:3000` for local testing). Keep the phone and computer on the same network and allow port 3000 through the local firewall. Restart Expo after changing the environment. Android Emulator uses `http://10.0.2.2:3000`; iOS Simulator uses `http://localhost:3000`. See [phone troubleshooting](mobile/README.md#kiểm-tra-điện-thoại-sau-khi-quét-qr).
 
-Before initialization, copy `backend/.env.example` to `backend/.env`, configure `DATABASE_URL` for PostgreSQL database `student-mart`, and set a random `AUTH_RATE_LIMIT_SECRET` of at least 32 characters (see [backend setup](backend/README.md)). `db:init` creates the database if missing and applies pending TypeORM migrations. The API connects to PostgreSQL at startup and binds to `0.0.0.0` for local device access. `GET http://localhost:3000/health` returns `{"status":"ok"}`. Backend source implements listing create/manage, public feed/search/filter, and public detail APIs; Mobile Home/Search/Detail still show unavailable states until their repositories are connected. Chat remains out of scope for these APIs. See [listing API contract](docs/contracts/listings.openapi.yaml), [TASK-16.04 acceptance and dependencies](docs/implementation/task-16-04-session-guards.md), and [API contract/backlog](docs/contracts/API_CONTRACT_AND_BACKLOG.md).
+Before initialization, copy `backend/.env.example` to `backend/.env`, configure `DATABASE_URL` for PostgreSQL database `student-mart`, and set a random `AUTH_RATE_LIMIT_SECRET` of at least 32 characters (see [backend setup](backend/README.md)). `db:init` creates the database if missing and applies pending TypeORM migrations. The API connects to PostgreSQL at startup and binds to `0.0.0.0` for local device access. `GET http://localhost:3000/health` returns `{"status":"ok"}`. Backend and mobile support public listing feed/search/filter/detail, member chat and school email verification. See [listing API contract](docs/contracts/listings.openapi.yaml) and [seed, chat and verification setup](docs/implementation/seed-chat-verification.md).
 
 ```sh
 pnpm run dev:backend  # API only, with reload
@@ -143,7 +206,7 @@ Framework backend đã chọn NestJS với Fastify adapter và TypeORM cho Postg
 
 ## Trạng thái dự án
 
-Dự án có nền tảng chạy cục bộ cho Expo mobile và NestJS backend. Backend đã có tài khoản, quản lý vòng đời tin và API public feed/search/detail; các luồng Mobile Home/Search/Detail chưa nối API, các domain Chat/OTP/Moderation và nghiệm thu MVP end-to-end vẫn còn pending.
+Dự án có nền tảng chạy cục bộ cho Expo mobile và NestJS backend. Backend có tài khoản, vòng đời và API public feed/search/detail, chat thành viên và xác thực email trường; mobile đã nối các luồng khám phá, tìm kiếm, chi tiết tin, chat và xác thực trường. Kiểm thử thao tác thiết bị thật, delivery SMTP thật và nghiệm thu MVP end-to-end vẫn pending.
 
 Khảo sát V1 ghi nhận **13 phản hồi sàng lọc và 11 người tiếp tục trả lời**. Đây là dữ liệu tự báo cáo trong mẫu nhỏ, chưa xác nhận hành vi sử dụng StudentMart.
 

@@ -1,11 +1,11 @@
 import { AuthError } from "../../auth/business/auth";
 
 // Internal ports for TASK-04/06/22 integration, not an invented public API contract.
-export type PublicListing = { id: string; title: string; description: string; open: boolean };
+export type PublicListing = { id: string; title: string; description: string; open: boolean; type?: string; price?: number; budget?: number | null; category?: string; area?: string; images?: string[]; ownerId?: string };
 export type ListingGateway = {
   list(query: string): Promise<PublicListing[]>;
   get(id: string): Promise<PublicListing>;
-  checkContact(id: string, token: string, signal: AbortSignal): Promise<void>;
+  checkContact(id: string, token: string, signal: AbortSignal): Promise<void | { conversationId: string }>;
   checkCreate(token: string, signal: AbortSignal): Promise<void>;
 };
 

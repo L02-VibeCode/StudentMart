@@ -2,13 +2,14 @@ import { HomeScreen } from "./src/features/listings/presentation/home-screen";
 import { SearchScreen } from "./src/features/listings/presentation/search-screen";
 import { FilterScreen } from "./src/features/listings/presentation/filter-screen";
 import { createSearchModel } from "./src/features/listings/business/search-model";
+import { createHomeRepository } from "./src/features/listings/data/home-repository";
 import { createSearchRepository } from "./src/features/listings/data/search-repository";
+import { createListingDetailRepository } from "./src/features/listings/data/listing-detail-repository";
+import { InboxNavigationContext } from "./src/features/listings/presentation/bottom-navigation";
 import type { HomeSearchIntent } from "./src/features/listings/business/home-model";
 import { ListingDetailScreen } from "./src/features/listings/presentation/listing-detail-screen";
 import { createListingDetailModel } from "./src/features/listings/business/listing-detail-model";
-import { createListingDetailRepository } from "./src/features/listings/data/listing-detail-repository";
 import { createHomeModel } from "./src/features/listings/business/home-model";
-import { createHomeRepository } from "./src/features/listings/data/home-repository";
 import { createNativeListingDraftStore } from "./src/features/listings/data/native-listing-draft-store";
 import { createListingDraftBinding, serializeDraftStore } from "./src/features/listings/business/listing-draft-binding";
 import { createListingManageRepository } from "./src/features/listings/data/listing-manage-repository";
@@ -47,9 +48,11 @@ import { AccountScreen } from "./src/features/profile/presentation/account-scree
 import { AuthRecoveryScreen } from "./src/features/auth/presentation/auth-recovery-screen";
 import { AuthButton, AuthLayout } from "./src/features/auth/presentation/auth-components";
 import { createSessionNavigation } from "./src/navigation/session-navigation";
-import { unavailableListings } from "./src/features/listings/business/listing-gateway";
+import { createPublicListingRepository } from "./src/features/listings/data/public-listing-repository";
+import { createChatRepository } from "./src/features/chat/data/chat-repository";
+import { InboxScreen, ConversationScreen } from "./src/features/chat/presentation/chat-screens";
 
-import { AuthError, type LoginInput } from "./src/features/auth/business/auth";
+import type { LoginInput } from "./src/features/auth/business/auth";
 import { createAccountLogoutResources } from "./src/features/auth/business/account-logout-resources";
 import { createProfileRepository } from "./src/features/profile/data/profile-repository";
 import { createProfileModel } from "./src/features/profile/business/profile-model";
@@ -63,17 +66,10 @@ const register = createRegistrationApi(API_URL);
 const accountResources = createAccountLogoutResources();
 const auth = createAuthCoordinator(createAuthApi(API_URL), credentialStore, Date.now, accountResources);
 const listingCreateRepository = createListingCreateRepository(API_URL, auth);
+const publicListings = createPublicListingRepository(API_URL, auth);
+const chat = createChatRepository(API_URL, auth);
 // The session is checked by runPrivate; catalog availability is real, not a fake create success.
-// Contact intent re-reads the public listing before login; chat itself is still a separate task.
-const navigation = createSessionNavigation(auth, {
-  ...unavailableListings,
-  async get(id) {
-    const listing = await detailRepository.get(id);
-    return { id: listing.id, title: listing.title, description: listing.description, open: listing.lifecycle.status === "OPEN" };
-  },
-  async checkContact() { throw new AuthError("DOMAIN_UNAVAILABLE", "Tính năng nhắn tin chưa sẵn sàng trong phiên bản này."); },
-  async checkCreate() { await listingCreateRepository.catalog(); },
-});
+const navigation = createSessionNavigation(auth, { ...publicListings, async checkCreate() { await listingCreateRepository.catalog(); } });
 function openSearch(intent:HomeSearchIntent) {search.open(intent);navigation.openHomeSearch(intent);}
 const avatar = createAvatarModel(createNativeAvatarRepository(API_URL, auth), auth, pickAvatar);
 const profileEdit = createProfileEditModel(createProfileEditRepository(API_URL, auth), auth);
@@ -121,7 +117,7 @@ export default function App() {
   useEffect(() => {
     const subscription = AppState.addEventListener("change", next => {
       // Guest forms have no credential to revalidate; keep autofill/background transitions from discarding them.
-      if (next === "active" && ["profile-edit", "listing-media", "compose", "listing-edit"].includes(navigation.getSnapshot().route.name) && auth.getSnapshot().status === "authenticated") {
+      if (next === "active" && ["inbox", "conversation", "profile-verification", "profile-edit", "listing-media", "compose", "listing-edit"].includes(navigation.getSnapshot().route.name) && auth.getSnapshot().status === "authenticated") {
         // Revalidate without replacing the epoch/draft when the system image picker returns.
         void auth.runPrivate(async () => undefined).catch(() => undefined);
       } else if (next === "active" && auth.getSnapshot().status !== "guest") void auth.restore({ force: true });
@@ -130,6 +126,7 @@ export default function App() {
       const route = navigation.getSnapshot().route.name;
       if (["login", "register"].includes(route)) { void cancelLogin(); return true; }
       if (route === "profile-edit" || route === "compose" || route === "listing-edit") return true;
+      if (route === "conversation") { navigation.inbox(); return true; }
       if (["profile-verification"].includes(route)) { void navigation.request({ action: "openPrivateProfile" }); return true; }
       if (route === "search-filter") { navigation.closeFilters(); return true; }
       if (route === "listing") { navigation.backFromListing(); return true; }
@@ -144,6 +141,10 @@ export default function App() {
     screen = <AuthRecoveryScreen state={state} auth={auth} onBrowse={navigation.browse} />;
   } else if (nav.resuming) {
     screen = <AuthLayout title="Đang xác nhận quyền truy cập" subtitle="Kiểm tra lại phiên và ngữ cảnh trước khi tiếp tục."><ActivityIndicator /><AuthButton label="Hủy, quay lại" onPress={navigation.cancelLogin} /></AuthLayout>;
+  } else if (route.name === "inbox" && state.status === "authenticated" && state.account) {
+    screen = <InboxScreen key={`${state.account.id}:${state.epoch}`} repository={chat} onOpen={navigation.conversation} onBack={navigation.browse} />;
+  } else if (route.name === "conversation" && state.status === "authenticated" && state.account) {
+    screen = <ConversationScreen key={`${state.account.id}:${state.epoch}:${route.conversationId}`} id={route.conversationId} accountId={state.account.id} repository={chat} onBack={navigation.inbox} />;
   } else if (route.name === "profile" && state.status === "authenticated" && state.account) {
     screen = <AccountScreen key={state.account.id} model={profile} onBrowse={navigation.browse}
       onCategories={navigation.categories} onCreate={()=>{void navigation.request({action:"createListing"});}}
@@ -154,13 +155,13 @@ export default function App() {
     screen = <AuthLayout title="Chuẩn bị ảnh tin đăng" subtitle="Ảnh tải lên được giữ tối đa 24 giờ khi chưa gắn tin. Chức năng đăng tin đang được triển khai riêng; đây chưa phải tin đã đăng."><ListingMediaPicker model={listingMedia} /><AuthButton label="Quay về hồ sơ" onPress={() => { void navigation.request({ action: "openPrivateProfile" }); }} /></AuthLayout>;
   } else if (route.name === "profile-edit" && state.status === "authenticated") {
     screen = <ProfileEditScreen key={state.account?.id} model={profileEdit} avatar={avatar}
-      onBack={() => { void navigation.request({ action: "openPrivateProfile" }); }}
+      onBack={() => { profile.reset(); void navigation.request({ action: "openPrivateProfile" }); }}
       onHome={navigation.browse} onCategories={navigation.categories}
       onCreate={()=>{void navigation.request({action:"createListing"});}}
       onProfile={()=>{void navigation.request({action:"openPrivateProfile"});}} />;
   } else if (["profile-verification"].includes(route.name) && state.status === "authenticated" && state.account) {
-    screen = <SchoolVerificationScreen verified={state.account.schoolVerification.status === "VERIFIED"}
-      onBack={() => { void navigation.request({ action: "openPrivateProfile" }); }}
+    screen = <SchoolVerificationScreen origin={API_URL} auth={auth} account={state.account} verified={state.account.schoolVerification.status === "VERIFIED"}
+      onBack={() => { profile.reset(); void navigation.request({ action: "openPrivateProfile" }); }}
       onHome={navigation.browse} onCategories={navigation.categories}
       onCreate={()=>{void navigation.request({action:"createListing"});}}
       onProfile={()=>{void navigation.request({action:"openPrivateProfile"});}} />;
@@ -187,6 +188,8 @@ export default function App() {
   }
   return <SafeAreaProvider>
     <StatusBar style="dark" />
-    {screen}
+    <InboxNavigationContext.Provider value={() => { if (auth.getSnapshot().status === "authenticated") navigation.inbox(); else navigation.login(); }}>
+      {screen}
+    </InboxNavigationContext.Provider>
   </SafeAreaProvider>;
 }

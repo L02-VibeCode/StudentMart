@@ -1,5 +1,19 @@
 # StudentMart Mobile
 
+## Seed demo, tin nhắn và email trường
+
+Chạy `.\scripts\seed-data.ps1` từ repository root để thêm 100 user, 500 tin,
+200 hội thoại và 1.200 tin nhắn. Thông tin đăng nhập local nằm trong
+`.seed-data/credentials.json` (Git ignore). 001–050 đã xác thực demo, 051–100 chưa
+xác thực; email dạng `student001@seed.studentmart.test`.
+
+Khám phá dùng API tin công khai thật, có tìm kiếm. Mở tin → Liên hệ người đăng để
+chat; nút Tin nhắn mở hộp thư. Hội thoại poll mỗi 5 giây khi app active, hỗ trợ tải
+lịch sử, unread và retry gửi cùng clientId. Logout/đổi phiên rời màn hình chat.
+Cá nhân → Xác thực email trường nhận OTP qua SMTP; cấu hình SMTP và allowlist domain
+trong backend/.env, khởi động lại backend trước khi thử. Nhãn demo không chứng minh
+đã gửi email thật. Xem [hướng dẫn và giới hạn](../docs/implementation/seed-chat-verification.md).
+
 ## Đăng tin ba loại — #127/#129
 
 Nút **Đăng tin** trên màn hình khám phá hiện đi qua xác minh phiên tới form **Bán / Tìm mua / Trao đổi**, dùng API catalog thật và component ảnh của #124. Bán/Trao đổi cần ảnh đã upload; Tìm mua có thể không có ảnh hoặc ngân sách. Danh mục/khu vực chưa có dữ liệu được duyệt sẽ hiện thông báo và không cho gửi, không dùng danh sách mẫu. Có thể giữ nội dung trong bộ nhớ khi rời form/quay lại trong phiên; persistence sau kill/restart app thuộc TASK-23 #24, chưa triển khai ở đây.
@@ -13,6 +27,8 @@ Kiểm tra trên thiết bị: login (kể cả chưa verify) → Đăng tin →
 Ứng dụng dùng Expo SDK 58, React 19.3, React Native 0.88.1 và TypeScript 6. Yêu cầu Node.js 22.13+ (nhánh 22.x), 24.3+ (nhánh 24.x), hoặc 26+.
 
 ## Chạy cục bộ
+
+Trên Windows, chạy `.\scripts\run.ps1 --frontend` từ repository root. Nếu Node trên PATH quá cũ, script tự dùng Node tương thích tại `C:\Program Files\nodejs`; PATH ban đầu được khôi phục khi dừng script. Các lệnh `pnpm` chạy trực tiếp vẫn dùng Node của terminal; kiểm tra `node --version` hoặc chọn Node 24.3+ bằng trình quản lý Node trước khi chạy.
 
 Từ repository root: `pnpm run setup`, sau đó `pnpm run dev`. Hoặc chạy riêng trong `mobile/`: `pnpm install --frozen-lockfile` và `pnpm start`.
 
@@ -43,6 +59,12 @@ Profile model chỉ giữ dữ liệu trong bộ nhớ cho tài khoản/epoch hi
 `pnpm run android` mở Android; `pnpm run ios` yêu cầu macOS cho simulator. Dùng Expo Go tương thích SDK 58 từ [expo.dev/go](https://expo.dev/go) hoặc development build; development build cũ cần build lại sau khi nâng SDK. Web chưa được cấu hình trong starter mobile.
 
 ### Kiểm tra điện thoại sau khi quét QR
+
+Nếu Expo Go trên iPhone báo chưa đăng nhập Expo CLI hoặc hai tài khoản khác nhau,
+xem [cách đồng bộ đăng nhập Expo Go/CLI](../README.md#sự-cố-expo-go-trên-iphone-yêu-cầu-đăng-nhập).
+Đăng nhập cùng tài khoản Expo trên điện thoại và máy tính, kiểm tra bằng
+`pnpm --filter studentmart-mobile exec expo whoami` từ repository root rồi bấm
+**Try Again**. Tài khoản Expo khác với tài khoản StudentMart trong bộ seed.
 
 1. Máy tính và điện thoại cùng mạng LAN/Wi-Fi (máy tính có thể dùng Ethernet cùng router). Chạy cả backend và Expo bằng `.\scripts\run.ps1` từ root.
 2. Trên trình duyệt điện thoại mở `http://<IPv4-máy-tính>:3000/health`. Phải thấy `{"status":"ok"}`. Có thể mở `/api/docs` để thử API. Nếu không mở được: kiểm tra backend đang chạy và bind `0.0.0.0`, quyền Windows Firewall cho Node/cổng 3000 trên mạng Private, quyền Local Network của Expo Go trên iOS, guest Wi-Fi/AP isolation/VPN. Backend CORS không khắc phục được IP sai hoặc mạng bị chặn trong app native.

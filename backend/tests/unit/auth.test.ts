@@ -62,6 +62,9 @@ it("requires a secret and returns safe HTTP errors for invalid login and bearer 
     expect(Object.keys(paths).sort()).toEqual([
       "/api/v1/accounts/me",
       "/api/v1/accounts/me/avatar",
+      "/api/v1/accounts/me/school-verification/confirm",
+      "/api/v1/accounts/me/school-verification/request",
+      "/api/v1/accounts/me/school-verification/schools",
       "/api/v1/admin/catalog/schools",
       "/api/v1/admin/catalog/schools/{schoolId}",
       "/api/v1/auth/login",
