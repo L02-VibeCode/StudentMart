@@ -1,0 +1,982 @@
+openapi: 3.0.3
+info:
+  title: StudentMart Chat API Contract
+  version: 0.1.0
+  description: 'API hội thoại và tin nhắn của T10. Chat dùng REST và polling, không có socket hay push. Mọi route yêu cầu
+    phiên Bearer và trả Cache-Control: no-store. Actor luôn lấy từ phiên; server không nhận senderId, ownerId hay
+    accountId từ client. Mỗi cặp tin đăng và người liên hệ có đúng một hội thoại. Hội thoại mới chỉ bắt đầu từ tin OPEN;
+    hội thoại đã có vẫn nhắn tiếp sau khi tin CLOSED hoặc COMPLETED, và chỉ còn xem được khi tin REMOVED. Số tin chưa
+    đọc của một thành viên là lastSeq trừ lastReadSeq. Gửi tin đồng nghĩa người gửi đã đọc mọi tin trước đó. Cách dùng
+    cho mobile: khi đang mở hội thoại, polling GET /conversations/{id}/messages?after=<seq lớn nhất đang hiển thị>; tải
+    lại inbox và unread-count khi màn hình được focus; gộp bong bóng "đang gửi" với tin của server bằng clientMessageId,
+    chính là Idempotency-Key đã dùng để gửi.'
+servers:
+  - url: http://localhost:3000/api/v1
+    description: Môi trường phát triển; thiết bị dùng địa chỉ LAN của backend.
+tags:
+  - name: Chat
+    description: Hội thoại giữa chủ tin và người quan tâm.
+security:
+  - bearerSession: []
+paths:
+  /conversations:
+    post:
+      operationId: openConversation
+      tags:
+        - Chat
+      summary: Tạo hoặc trả về hội thoại của người gọi với một tin đăng.
+      description: Nếu người gọi đã có hội thoại với tin này thì trả hội thoại đó, bất kể trạng thái tin. Tạo mới cần tin OPEN
+        và người gọi không phải chủ tin. Nhiều request đồng thời vẫn chỉ tạo đúng một hội thoại.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateConversationRequest"
+      responses:
+        "200":
+          description: Trả về hội thoại đã có.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatConversationResponse"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Dữ liệu riêng tư, không được cache.
+        "201":
+          description: Đã tạo hội thoại mới.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatConversationResponse"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Dữ liệu riêng tư, không được cache.
+        "400":
+          description: "VALIDATION_ERROR: thiếu listingId, listingId không phải uuid, hoặc có trường thừa."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatErrorEnvelope"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Dữ liệu riêng tư, không được cache.
+        "401":
+          description: UNAUTHENTICATED hoặc SESSION_EXPIRED.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatErrorEnvelope"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Dữ liệu riêng tư, không được cache.
+        "403":
+          description: FORBIDDEN khi tài khoản người gọi bị khóa; INTERACTION_BLOCKED khi hai tài khoản không được tương tác.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatErrorEnvelope"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Dữ liệu riêng tư, không được cache.
+        "404":
+          description: "NOT_FOUND: tin không tồn tại, hoặc tin đã REMOVED mà người gọi chưa có hội thoại."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatErrorEnvelope"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Dữ liệu riêng tư, không được cache.
+        "409":
+          description: OWN_LISTING khi người gọi là chủ tin; LISTING_NOT_OPEN khi tin CLOSED hoặc COMPLETED và chưa có hội thoại.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatErrorEnvelope"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Dữ liệu riêng tư, không được cache.
+        default:
+          description: Envelope lỗi an toàn; không chứa nội dung tin nhắn, token hay email.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatErrorEnvelope"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Dữ liệu riêng tư, không được cache.
+    get:
+      operationId: listConversations
+      tags:
+        - Chat
+      summary: Inbox của người gọi.
+      description: Chỉ liệt kê hội thoại có ít nhất một tin, tin mới nhất trước. Truyền nextCursor vào cursor để tải trang
+        tiếp; cursor là chuỗi mờ, gắn với người gọi.
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 1024
+      responses:
+        "200":
+          description: Một trang inbox.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatConversationPage"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Dữ liệu riêng tư, không được cache.
+        "400":
+          description: VALIDATION_ERROR khi limit sai hoặc có tham số lạ; INVALID_CURSOR khi cursor bị sửa hoặc của người khác.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatErrorEnvelope"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Dữ liệu riêng tư, không được cache.
+        "401":
+          description: UNAUTHENTICATED hoặc SESSION_EXPIRED.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatErrorEnvelope"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Dữ liệu riêng tư, không được cache.
+        "403":
+          description: "FORBIDDEN: tài khoản của người gọi đã bị khóa đăng nhập."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatErrorEnvelope"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Dữ liệu riêng tư, không được cache.
+        default:
+          description: Envelope lỗi an toàn; không chứa nội dung tin nhắn, token hay email.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatErrorEnvelope"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Dữ liệu riêng tư, không được cache.
+  /conversations/unread-count:
+    get:
+      operationId: countUnreadMessages
+      tags:
+        - Chat
+      summary: Tổng số tin chưa đọc trên mọi hội thoại của người gọi, dùng cho badge thanh điều hướng.
+      responses:
+        "200":
+          description: Tổng số tin chưa đọc.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatUnreadCount"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Dữ liệu riêng tư, không được cache.
+        "401":
+          description: UNAUTHENTICATED hoặc SESSION_EXPIRED.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatErrorEnvelope"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Dữ liệu riêng tư, không được cache.
+        "403":
+          description: "FORBIDDEN: tài khoản của người gọi đã bị khóa đăng nhập."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatErrorEnvelope"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Dữ liệu riêng tư, không được cache.
+        default:
+          description: Envelope lỗi an toàn; không chứa nội dung tin nhắn, token hay email.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatErrorEnvelope"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Dữ liệu riêng tư, không được cache.
+  /conversations/{conversationId}:
+    get:
+      operationId: getConversation
+      tags:
+        - Chat
+      summary: Một hội thoại của người gọi, kể cả hội thoại chưa có tin.
+      parameters:
+        - name: conversationId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Id hội thoại. Người gọi không phải một trong hai thành viên nhận 403 FORBIDDEN, kể cả quản trị viên và id
+            sai dạng.
+      responses:
+        "200":
+          description: Hội thoại.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatConversationResponse"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Dữ liệu riêng tư, không được cache.
+        "401":
+          description: UNAUTHENTICATED hoặc SESSION_EXPIRED.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatErrorEnvelope"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Dữ liệu riêng tư, không được cache.
+        "403":
+          description: "FORBIDDEN: người gọi không phải thành viên hội thoại, hoặc tài khoản đã bị khóa đăng nhập."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatErrorEnvelope"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Dữ liệu riêng tư, không được cache.
+        default:
+          description: Envelope lỗi an toàn; không chứa nội dung tin nhắn, token hay email.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatErrorEnvelope"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Dữ liệu riêng tư, không được cache.
+  /conversations/{conversationId}/messages:
+    get:
+      operationId: listConversationMessages
+      tags:
+        - Chat
+      summary: Tin nhắn của một hội thoại; items luôn xếp từ cũ đến mới.
+      description: "Không có before hay after: trả các tin mới nhất; nextCursor là seq nhỏ nhất của trang nếu còn tin cũ hơn,
+        nếu không là null; tải trang cũ hơn bằng before=nextCursor. before=<seq>: các tin có seq nhỏ hơn, cùng quy tắc
+        nextCursor. after=<seq>: các tin có seq lớn hơn, dùng để polling; nextCursor là seq lớn nhất của trang nếu còn
+        tin mới hơn, nếu không là null; gọi tiếp ngay với after=nextCursor. Không được truyền cùng lúc before và after."
+      parameters:
+        - name: conversationId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Id hội thoại. Người gọi không phải một trong hai thành viên nhận 403 FORBIDDEN, kể cả quản trị viên và id
+            sai dạng.
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+        - name: before
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 2147483647
+          description: Trả các tin cũ hơn seq này.
+        - name: after
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 2147483647
+          description: Trả các tin mới hơn seq này; dùng 0 để đọc từ tin đầu tiên.
+      responses:
+        "200":
+          description: Một trang tin nhắn.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatMessagePage"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Dữ liệu riêng tư, không được cache.
+        "400":
+          description: "VALIDATION_ERROR: limit hoặc seq sai, tham số lạ, hoặc truyền cả before và after."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatErrorEnvelope"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Dữ liệu riêng tư, không được cache.
+        "401":
+          description: UNAUTHENTICATED hoặc SESSION_EXPIRED.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatErrorEnvelope"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Dữ liệu riêng tư, không được cache.
+        "403":
+          description: "FORBIDDEN: người gọi không phải thành viên hội thoại, hoặc tài khoản đã bị khóa đăng nhập."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatErrorEnvelope"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Dữ liệu riêng tư, không được cache.
+        default:
+          description: Envelope lỗi an toàn; không chứa nội dung tin nhắn, token hay email.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatErrorEnvelope"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Dữ liệu riêng tư, không được cache.
+    post:
+      operationId: sendChatMessage
+      tags:
+        - Chat
+      summary: Gửi một tin văn bản.
+      description: Idempotency theo bộ ba conversationId, senderId và clientMessageId. conversationId lấy từ path, senderId
+        lấy từ phiên, clientMessageId lấy từ header Idempotency-Key. Gửi lại cùng bộ ba với cùng nội dung sau khi cắt
+        khoảng trắng trả lại đúng tin đã lưu, vẫn 201 kèm Idempotency-Replayed true; cùng bộ ba nhưng nội dung khác trả
+        409 IDEMPOTENCY_CONFLICT. Cùng một key dùng ở hai hội thoại khác nhau tạo hai tin độc lập. Tin trong một hội
+        thoại có seq liên tiếp, không hở. Gửi tin đánh dấu mọi tin trước đó là đã đọc với người gửi.
+      parameters:
+        - name: conversationId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Id hội thoại. Người gọi không phải một trong hai thành viên nhận 403 FORBIDDEN, kể cả quản trị viên và id
+            sai dạng.
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Uuid do client sinh cho tin này, được trả lại dưới tên clientMessageId. Dùng lại đúng key này khi thử lại
+            sau lỗi không rõ kết quả.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SendChatMessageRequest"
+      responses:
+        "201":
+          description: Đã lưu tin, hoặc trả lại tin đã lưu khi gửi lại cùng key.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatMessageResponse"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Dữ liệu riêng tư, không được cache.
+            Idempotency-Replayed:
+              schema:
+                type: string
+                enum:
+                  - "true"
+                  - "false"
+              description: true khi response trả lại tin đã được một request trước với cùng key lưu.
+        "400":
+          description: "VALIDATION_ERROR: text rỗng, quá dài hoặc chứa U+0000, thiếu hoặc sai dạng Idempotency-Key, hoặc có trường
+            thừa."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatErrorEnvelope"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Dữ liệu riêng tư, không được cache.
+        "401":
+          description: UNAUTHENTICATED hoặc SESSION_EXPIRED.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatErrorEnvelope"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Dữ liệu riêng tư, không được cache.
+        "403":
+          description: FORBIDDEN khi người gọi không phải thành viên hoặc bị khóa đăng nhập; INTERACTION_BLOCKED khi hai tài khoản
+            không được tương tác.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatErrorEnvelope"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Dữ liệu riêng tư, không được cache.
+        "409":
+          description: IDEMPOTENCY_CONFLICT khi key đã dùng cho nội dung khác; CONVERSATION_READ_ONLY khi tin đăng đã bị gỡ.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatErrorEnvelope"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Dữ liệu riêng tư, không được cache.
+        default:
+          description: Envelope lỗi an toàn; không chứa nội dung tin nhắn, token hay email.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatErrorEnvelope"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Dữ liệu riêng tư, không được cache.
+  /conversations/{conversationId}/read:
+    post:
+      operationId: markConversationRead
+      tags:
+        - Chat
+      summary: Đánh dấu đã đọc tới seq.
+      description: Vị trí đã đọc không bao giờ lùi và không vượt quá seq mới nhất của hội thoại.
+      parameters:
+        - name: conversationId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Id hội thoại. Người gọi không phải một trong hai thành viên nhận 403 FORBIDDEN, kể cả quản trị viên và id
+            sai dạng.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MarkConversationReadRequest"
+      responses:
+        "200":
+          description: Số tin chưa đọc còn lại của hội thoại này với người gọi.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatConversationUnread"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Dữ liệu riêng tư, không được cache.
+        "400":
+          description: "VALIDATION_ERROR: thiếu seq, seq âm, không phải số nguyên, hoặc có trường thừa."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatErrorEnvelope"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Dữ liệu riêng tư, không được cache.
+        "401":
+          description: UNAUTHENTICATED hoặc SESSION_EXPIRED.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatErrorEnvelope"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Dữ liệu riêng tư, không được cache.
+        "403":
+          description: "FORBIDDEN: người gọi không phải thành viên hội thoại, hoặc tài khoản đã bị khóa đăng nhập."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatErrorEnvelope"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Dữ liệu riêng tư, không được cache.
+        default:
+          description: Envelope lỗi an toàn; không chứa nội dung tin nhắn, token hay email.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatErrorEnvelope"
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+              description: Dữ liệu riêng tư, không được cache.
+components:
+  securitySchemes:
+    bearerSession:
+      type: http
+      scheme: bearer
+      description: Phiên Account dạng opaque, không phải JWT; không bao giờ đặt token trong URI.
+  schemas:
+    ChatErrorEnvelope:
+      type: object
+      additionalProperties: false
+      required:
+        - error
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          required:
+            - code
+            - message
+            - requestId
+          properties:
+            code:
+              type: string
+              enum:
+                - VALIDATION_ERROR
+                - UNAUTHENTICATED
+                - SESSION_EXPIRED
+                - FORBIDDEN
+                - NOT_FOUND
+                - INVALID_CURSOR
+                - OWN_LISTING
+                - LISTING_NOT_OPEN
+                - CONVERSATION_READ_ONLY
+                - INTERACTION_BLOCKED
+                - IDEMPOTENCY_CONFLICT
+                - PAYLOAD_TOO_LARGE
+                - UNSUPPORTED_MEDIA_TYPE
+                - SERVICE_UNAVAILABLE
+                - INTERNAL_ERROR
+            message:
+              type: string
+              minLength: 1
+              maxLength: 500
+            requestId:
+              type: string
+              minLength: 1
+              maxLength: 128
+            fields:
+              type: object
+              additionalProperties:
+                type: string
+    CreateConversationRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - listingId
+      properties:
+        listingId:
+          type: string
+          format: uuid
+    SendChatMessageRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - text
+      properties:
+        text:
+          type: string
+          pattern: ^\s*[^\s\u0000](?:[^\u0000]{0,1998}[^\s\u0000])?\s*$
+          description: "Văn bản thuần. Server cắt khoảng trắng hai đầu rồi mới kiểm: sau khi cắt phải còn 1–2000 Unicode code
+            point. Khoảng trắng hai đầu không bị tính, cho phép xuống dòng ở giữa, từ chối chuỗi chỉ có khoảng trắng và
+            ký tự U+0000 ở bất kỳ vị trí nào."
+    MarkConversationReadRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - seq
+      properties:
+        seq:
+          type: integer
+          minimum: 0
+          maximum: 2147483647
+    ChatListingSummary:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - type
+        - title
+        - status
+        - thumbnailUrl
+      properties:
+        id:
+          type: string
+          format: uuid
+        type:
+          type: string
+          enum:
+            - SELL
+            - BUY
+            - EXCHANGE
+        title:
+          type: string
+          minLength: 1
+          maxLength: 120
+        status:
+          type: string
+          enum:
+            - OPEN
+            - COMPLETED
+            - CLOSED
+            - REMOVED
+        thumbnailUrl:
+          type: string
+          format: uri
+          pattern: ^https://
+          nullable: true
+          description: Ảnh đầu tiên của tin, hoặc null.
+    ChatCounterpart:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - displayName
+        - avatarUrl
+      description: Chỉ thông tin công khai của thành viên còn lại; không bao giờ có email.
+      properties:
+        id:
+          type: string
+          format: uuid
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 100
+        avatarUrl:
+          type: string
+          format: uri
+          pattern: ^https://
+          nullable: true
+    ChatConversation:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - listing
+        - counterpart
+        - myRole
+        - lastMessage
+        - unreadCount
+        - canSend
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        listing:
+          $ref: "#/components/schemas/ChatListingSummary"
+        counterpart:
+          $ref: "#/components/schemas/ChatCounterpart"
+        myRole:
+          type: string
+          enum:
+            - OWNER
+            - INITIATOR
+        lastMessage:
+          type: object
+          nullable: true
+          additionalProperties: false
+          required:
+            - seq
+            - senderId
+            - text
+            - createdAt
+          properties:
+            seq:
+              type: integer
+              minimum: 1
+              maximum: 2147483647
+            senderId:
+              type: string
+              format: uuid
+            text:
+              type: string
+              minLength: 1
+              maxLength: 2000
+              description: Văn bản thuần đã được server cắt khoảng trắng hai đầu; 1–2000 Unicode code point.
+            createdAt:
+              type: string
+              format: date-time
+        unreadCount:
+          type: integer
+          minimum: 0
+        canSend:
+          type: boolean
+          description: false khi tin đã REMOVED hoặc hai tài khoản không được tương tác.
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    ChatConversationResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - conversation
+      properties:
+        conversation:
+          $ref: "#/components/schemas/ChatConversation"
+    ChatConversationPage:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+        - nextCursor
+      properties:
+        items:
+          type: array
+          maxItems: 50
+          items:
+            $ref: "#/components/schemas/ChatConversation"
+        nextCursor:
+          type: string
+          maxLength: 1024
+          nullable: true
+    ChatMessage:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - conversationId
+        - seq
+        - senderId
+        - text
+        - createdAt
+        - clientMessageId
+      properties:
+        id:
+          type: string
+          format: uuid
+        conversationId:
+          type: string
+          format: uuid
+        seq:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+        senderId:
+          type: string
+          format: uuid
+        text:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          description: Văn bản thuần đã được server cắt khoảng trắng hai đầu; 1–2000 Unicode code point.
+        createdAt:
+          type: string
+          format: date-time
+        clientMessageId:
+          type: string
+          format: uuid
+          nullable: true
+          description: Idempotency-Key người gửi đã dùng. Chỉ có giá trị trên tin do chính người gọi gửi; null trên tin của thành
+            viên còn lại.
+    ChatMessageResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - message
+      properties:
+        message:
+          $ref: "#/components/schemas/ChatMessage"
+    ChatMessagePage:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+        - nextCursor
+      properties:
+        items:
+          type: array
+          maxItems: 50
+          items:
+            $ref: "#/components/schemas/ChatMessage"
+        nextCursor:
+          type: string
+          pattern: ^[0-9]+$
+          nullable: true
+          description: Một seq dạng chuỗi; xem description của operation để biết dùng với before hay after.
+    ChatUnreadCount:
+      type: object
+      additionalProperties: false
+      required:
+        - total
+      properties:
+        total:
+          type: integer
+          minimum: 0
+    ChatConversationUnread:
+      type: object
+      additionalProperties: false
+      required:
+        - unreadCount
+      properties:
+        unreadCount:
+          type: integer
+          minimum: 0
