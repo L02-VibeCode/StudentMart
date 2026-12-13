@@ -5,7 +5,7 @@ export function ListingMediaPicker({ model }: { model: ListingMediaModel }) {
   const state = useSyncExternalStore(model.subscribe, model.getSnapshot);
   return <View style={styles.section}>
     <Text accessibilityRole="header" style={styles.heading}>Ảnh tin đăng ({state.entries.length}/8)</Text>
-    <Text style={styles.hint}>Ảnh tự tải lên sau khi chọn. JPEG, PNG hoặc WebP; tối đa 10 MiB/ảnh, 24 megapixel. Ảnh đầu tiên là ảnh bìa. Chọn ảnh không đồng nghĩa đã đăng tin.</Text>
+    <Text style={styles.hint}>Ảnh tự tải lên sau khi chọn. Ảnh từ thư viện hoặc camera (kể cả HEIC/HEIF) sẽ được tự động chuyển đổi và tối ưu; tối đa 10 MiB/ảnh, 24 megapixel. Ảnh đầu tiên là ảnh bìa. Chọn ảnh không đồng nghĩa đã đăng tin.</Text>
     <Pressable accessibilityRole="button" disabled={state.busy || state.entries.length >= 8} onPress={() => { void model.choose(); }} style={[styles.button, (state.busy || state.entries.length >= 8) && styles.disabled]}><Text style={styles.buttonText}>+ Chọn ảnh từ thư viện</Text></Pressable>
     <Pressable accessibilityRole="button" disabled={state.busy || state.entries.length >= 8} onPress={() => { void model.choose("camera"); }} style={[styles.button, (state.busy || state.entries.length >= 8) && styles.disabled]}><Text style={styles.buttonText}>Chụp ảnh</Text></Pressable>
     {state.settingsAvailable && <Pressable accessibilityRole="button" style={styles.action} onPress={() => { void Linking.openSettings().catch(() => Alert.alert("Chưa mở được cài đặt", "Bạn có thể mở Cài đặt của thiết bị và cho phép StudentMart dùng camera, hoặc chọn ảnh từ thư viện.")); }}><Text style={styles.link}>Mở cài đặt quyền camera</Text></Pressable>}
