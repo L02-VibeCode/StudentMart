@@ -52,6 +52,7 @@ export function ConversationScreen({ id, accountId, repository, onBack }: { id: 
   const list = useRef<FlatList<Message>>(null);
   const followLatest = useRef(true);
   const generation = useRef(0);
+  const lastSeq = useRef(0);
   async function load(before?: string) {
     if (fetching.current) return;
     if (before) followLatest.current = false;
@@ -62,12 +63,37 @@ export function ConversationScreen({ id, accountId, repository, onBack }: { id: 
       const r = await repository.history(id, before);
       if (!alive.current || generation.current !== current) return;
       setMessages(old => { const all = [...old, ...r.items]; return [...new Map(all.map(m => [m.id, m])).values()].sort((a, b) => a.seq - b.seq); });
+      lastSeq.current = Math.max(lastSeq.current, ...r.items.map(message => message.seq), 0);
       if (before || !loadedInitial.current) setNext(r.nextBefore);
       loadedInitial.current = true;
       setError("");
       if (!before && r.items.length && AppState.currentState === "active") await repository.read(id, r.items[r.items.length - 1].seq);
     } catch (e) { if (alive.current && generation.current === currentGeneration) setError(errorText(e)); }
     finally { fetching.current = false; if (alive.current && generation.current === currentGeneration) setLoading(false); }
+  }
+  async function poll() {
+    if (fetching.current || !loadedInitial.current || AppState.currentState !== "active") return;
+    fetching.current = true;
+    const currentGeneration = generation.current;
+    let after = lastSeq.current;
+    let lastNewSeq = 0;
+    try {
+      while (alive.current && generation.current === currentGeneration) {
+        const requestedAfter = after;
+        const page = await repository.updates(id, requestedAfter);
+        if (!alive.current || generation.current !== currentGeneration) return;
+        if (page.items.length) {
+          lastNewSeq = page.items[page.items.length - 1].seq;
+          after = lastNewSeq;
+          lastSeq.current = Math.max(lastSeq.current, lastNewSeq);
+          setMessages(old => [...new Map([...old, ...page.items].map(message => [message.id, message])).values()].sort((a, b) => a.seq - b.seq));
+        }
+        if (page.nextAfter === null || page.nextAfter <= requestedAfter) break;
+        after = page.nextAfter;
+      }
+      if (lastNewSeq && AppState.currentState === "active") await repository.read(id, lastNewSeq);
+    } catch (e) { if (alive.current && generation.current === currentGeneration) setError(errorText(e)); }
+    finally { fetching.current = false; }
   }
   async function retryConversation() {
     const currentGeneration = generation.current;
@@ -81,12 +107,12 @@ export function ConversationScreen({ id, accountId, repository, onBack }: { id: 
     alive.current = true;
     generation.current++;
     const currentGeneration = generation.current;
-    loadedInitial.current = false; setMessages([]); setNext(null); setDetail(null); setError("");
+    loadedInitial.current = false; lastSeq.current = 0; setMessages([]); setNext(null); setDetail(null); setError("");
     void repository.conversation(id).then(c => {
       if (alive.current && generation.current === currentGeneration) setDetail({ peer: c.peer.displayName, listing: c.listing.title, canSend: c.canSend });
     }).catch(e => { if (alive.current && generation.current === currentGeneration) setError(errorText(e)); });
     void load();
-    const timer = setInterval(() => { if (AppState.currentState === "active") void load(); }, 5000);
+    const timer = setInterval(() => { void poll(); }, 5000);
     return () => { alive.current = false; clearInterval(timer); };
   }, [id, repository]);
   async function send() {
@@ -96,7 +122,7 @@ export function ConversationScreen({ id, accountId, repository, onBack }: { id: 
     setPending(attempt); setSending(true); setError("");
     try {
       const message = await repository.send(id, attempt.body, attempt.clientId);
-      if (alive.current) { followLatest.current = true; setMessages(old => [...old.filter(m => m.id !== message.id), message]); setText(""); setPending(null); }
+      if (alive.current) { followLatest.current = true; lastSeq.current = Math.max(lastSeq.current, message.seq); setMessages(old => [...old.filter(m => m.id !== message.id), message].sort((a, b) => a.seq - b.seq)); setText(""); setPending(null); }
     } catch (e) { if (alive.current) setError(errorText(e)); }
     finally { sendLock.current = false; if (alive.current) setSending(false); }
   }

@@ -39,21 +39,25 @@ it("parses inbox preview per the API contract, including cursor pagination", asy
 it("loads conversation detail and history, sends with the same idempotency key, and marks read", async () => {
   const message = { id: "40000000-0000-4000-8000-000000000001", conversationId: conversation.id, seq: 9,
     senderId: account().id, text: "Xin chào", createdAt: "2026-11-14T10:01:00.000Z", clientMessageId: "50000000-0000-4000-8000-000000000001" };
+  const incoming = { ...message, id: "40000000-0000-4000-8000-000000000002", seq: 10, senderId: conversation.counterpart.id, text: "Chào bạn", clientMessageId: null };
   const request = vi.fn<typeof fetch>()
     .mockResolvedValueOnce(new Response(JSON.stringify({ conversation }), { status: 200 }))
     .mockResolvedValueOnce(new Response(JSON.stringify({ items: [message], nextCursor: "8" }), { status: 200 }))
     .mockResolvedValueOnce(new Response(JSON.stringify({ message }), { status: 201 }))
-    .mockResolvedValueOnce(new Response(JSON.stringify({ conversationId: conversation.id, lastReadSeq: 9 }), { status: 200 }));
+    .mockResolvedValueOnce(new Response(JSON.stringify({ conversationId: conversation.id, lastReadSeq: 9 }), { status: 200 }))
+    .mockResolvedValueOnce(new Response(JSON.stringify({ items: [incoming], nextCursor: null }), { status: 200 }));
   const repository = await setup(request as unknown as typeof fetch);
   await expect(repository.conversation(conversation.id)).resolves.toMatchObject({ peer: conversation.counterpart, listing: conversation.listing, canSend: true });
   await expect(repository.history(conversation.id, "7")).resolves.toMatchObject({ items: [{ id: message.id, seq: 9, body: "Xin chào" }], nextBefore: "8" });
   await expect(repository.send(conversation.id, "Xin chào", message.clientMessageId)).resolves.toMatchObject({ id: message.id, clientId: message.clientMessageId });
   await repository.read(conversation.id, 9);
+  await expect(repository.updates(conversation.id, 9)).resolves.toMatchObject({ items: [{ id: incoming.id, seq: 10 }], nextAfter: null });
   expect(request.mock.calls.map(call => call[0])).toEqual([
     `https://api.example.invalid/api/v1/conversations/${conversation.id}`,
     `https://api.example.invalid/api/v1/conversations/${conversation.id}/messages?limit=50&before=7`,
     `https://api.example.invalid/api/v1/conversations/${conversation.id}/messages`,
     `https://api.example.invalid/api/v1/conversations/${conversation.id}/read`,
+    `https://api.example.invalid/api/v1/conversations/${conversation.id}/messages?limit=50&after=9`,
   ]);
   expect(request.mock.calls[2][1]?.headers).toMatchObject({ "Idempotency-Key": message.clientMessageId });
   expect(JSON.parse(String(request.mock.calls[2][1]?.body))).toEqual({ text: "Xin chào" });

@@ -26,7 +26,7 @@ App khởi động xác nhận credential đã lưu bằng `GET /api/v1/accounts
 
 ## Hộp thư và hội thoại — T11
 
-Inbox/Conversation yêu cầu phiên đã xác thực. Từ hộp thư, ứng dụng tải trang hội thoại bằng `GET /api/v1/conversations?limit&cursor`; màn hình hội thoại tải chi tiết (`GET /conversations/{id}`), lịch sử (`GET /messages?limit&before`), polling tin mới qua trang mới nhất, đánh dấu đã đọc (`POST /read`) và gửi tin (`POST /messages`) bằng `Idempotency-Key`. Liên hệ người đăng mở hoặc lấy hội thoại bằng `POST /conversations` theo contract T10. Backend vẫn là nguồn quyết định membership/quyền gửi; UI khóa gửi khi chi tiết trả `canSend=false`.
+Inbox/Conversation yêu cầu phiên đã xác thực. Từ hộp thư, ứng dụng tải trang hội thoại bằng `GET /api/v1/conversations?limit&cursor`; màn hình hội thoại tải chi tiết (`GET /conversations/{id}`), lịch sử (`GET /messages?limit&before`), polling theo sequence (`GET /messages?after`), đánh dấu đã đọc (`POST /read`) và gửi tin (`POST /messages`) bằng `Idempotency-Key`. Liên hệ người đăng mở hoặc lấy hội thoại bằng `POST /conversations` theo contract T10. Backend vẫn là nguồn quyết định membership/quyền gửi; UI khóa gửi khi chi tiết trả `canSend=false`.
 
 Tin nhắn và inbox chỉ giữ trong state màn hình, không cache bền vững. Request cá nhân đi qua `auth.runPrivate`; logout/đổi epoch unmount màn hình và bỏ response đến trễ. Gửi lại sau lỗi mạng giữ cùng nội dung và idempotency key để không tạo tin trùng. Kiểm tra mobile typecheck và `tests/unit/chat-repository.test.ts`; kiểm thử adapter chưa thay cho HTTP/PostgreSQL integration hoặc thao tác thiết bị thật.
 

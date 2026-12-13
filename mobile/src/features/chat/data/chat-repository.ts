@@ -45,6 +45,12 @@ export function createChatRepository(origin: string, auth: AuthCoordinator): Cha
       if (!Array.isArray(r.items) || !(r.nextCursor === null || /^\d+$/.test(String(r.nextCursor)))) throw invalid();
       return { items: r.items.map(parseMessage), nextBefore: r.nextCursor };
     },
+    async updates(id, after) {
+      if (!Number.isSafeInteger(after) || after < 0) throw invalid();
+      const r = await http.private(`${path(id)}/messages?limit=50&after=${after}`);
+      if (!Array.isArray(r.items) || !(r.nextCursor === null || /^\d+$/.test(String(r.nextCursor)))) throw invalid();
+      return { items: r.items.map(parseMessage), nextAfter: r.nextCursor === null ? null : Number(r.nextCursor) };
+    },
     async send(id, body, clientId) { return parseMessage((await http.private(`${path(id)}/messages`, { text: body }, { "Idempotency-Key": clientId })).message); },
     async read(id, seq) { await http.private(`${path(id)}/read`, { seq }); },
   };
