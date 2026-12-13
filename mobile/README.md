@@ -6,11 +6,11 @@ Nút **Đăng tin** trên màn hình khám phá hiện đi qua xác minh phiên 
 
 Sau khi server xác nhận lưu, app chuyển tới **Tin đã lưu của bạn**, tải lại bằng API riêng của chủ tin. Trang này không thay thế tìm kiếm, Tin của tôi, chỉnh sửa hay chat của các task sau. Lỗi lưu giữ dữ liệu; kết quả chưa rõ sẽ khóa nội dung và đối chiếu cùng `Idempotency-Key`, không tạo key mới tự động. `expo-crypto` sinh UUID; không lưu token trong draft. Logout/đổi phiên xóa draft và bỏ phản hồi cũ.
 
-Kiểm tra trên thiết bị: login (kể cả chưa verify) → Đăng tin → chọn loại/danh mục/khu vực → nhập dữ liệu/tải ảnh nếu cần → Đăng tin → chỉ sau xác nhận server mới thấy trang tin đã lưu. Thử mất mạng sau gửi rồi đối chiếu/thử lại; kiểm tra Back, quay lại từ picker, font scaling/keyboard và chuyển A → B. Typecheck/unit/export không thay nghiệm thu trên điện thoại. Development build cần build lại sau thêm native dependency `expo-crypto`; Expo Go cần bản tương thích SDK58 và reload Metro.
+Kiểm tra trên thiết bị: login (kể cả chưa verify) → Đăng tin → chọn loại/danh mục/khu vực → nhập dữ liệu/tải ảnh nếu cần → Đăng tin → chỉ sau xác nhận server mới thấy trang tin đã lưu. Thử mất mạng sau gửi rồi đối chiếu/thử lại; kiểm tra Back, quay lại từ picker, font scaling/keyboard và chuyển A → B. Typecheck/unit/export không thay nghiệm thu trên điện thoại. Sau khi nâng SDK/native packages, development build cần build lại; dùng Expo Go chỉ khi bản cài hỗ trợ SDK59.
 
 **Kiến trúc:** Three-Layer theo feature, MVVM nhẹ cho UI React Native + Expo.
 
-Ứng dụng dùng Expo SDK 58, React 19.3, React Native 0.88.1 và TypeScript 6. Yêu cầu Node.js 22.13+ (nhánh 22.x), 24.3+ (nhánh 24.x), hoặc 26+.
+Ứng dụng dùng Expo SDK 59, React 19.3, React Native 0.89.0 và TypeScript 6. Yêu cầu Node.js 22.13+ (nhánh 22.x), 24.3+ (nhánh 24.x), hoặc 26+.
 
 ## Chạy cục bộ
 
@@ -30,7 +30,7 @@ Inbox/Conversation yêu cầu phiên đã xác thực. Từ hộp thư, ứng d�
 
 Tin nhắn và inbox chỉ giữ trong state màn hình, không cache bền vững. Request cá nhân đi qua `auth.runPrivate`; logout/đổi epoch unmount màn hình và bỏ response đến trễ. Gửi lại sau lỗi mạng giữ cùng nội dung và idempotency key để không tạo tin trùng. Kiểm tra mobile typecheck và `tests/unit/chat-repository.test.ts`; kiểm thử adapter chưa thay cho HTTP/PostgreSQL integration hoặc thao tác thiết bị thật.
 
-Giao diện dùng React Native primitives và system font, `react-native-safe-area-context` xử lý safe area; `expo-constants` lấy Metro host. Credential dùng `expo-secure-store` ~58.0.3 với plugin trong app.json; Android/iOS dùng `WHEN_UNLOCKED_THIS_DEVICE_ONLY` khi nền tảng hỗ trợ. Các dependency được chọn theo SDK qua `pnpm --filter studentmart-mobile exec expo install expo-constants react-native-safe-area-context expo-secure-store --pnpm`, đã nằm trong manifest/lockfile. Không cần cài riêng khi clone, chỉ `pnpm install --frozen-lockfile`. Với development build cũ, build lại native sau khi thêm SecureStore; Expo Go phải tương thích SDK58. Chưa thêm router/UI kit.
+Giao diện dùng React Native primitives và system font, `react-native-safe-area-context` xử lý safe area; `expo-constants` lấy Metro host. Credential dùng `expo-secure-store` ~59.0.0 với plugin trong app.json; Android/iOS dùng `WHEN_UNLOCKED_THIS_DEVICE_ONLY` khi nền tảng hỗ trợ. Các dependency đã được đồng bộ theo SDK 59 và nằm trong manifest/lockfile. Không cần cài riêng khi clone, chỉ `pnpm install --frozen-lockfile`. Với development build cũ, build lại native sau khi nâng SDK/native packages. Chưa thêm router/UI kit.
 
 SecureStore lưu một record ở key `studentmart.auth.session.v1`, chỉ gồm `{token,expiresAt,accountId}`. Không dùng AsyncStorage cho credential hoặc lưu password/toàn bộ hồ sơ. Chỉ mở Cá nhân khi `/me` trả đúng ID của phiên, không tin dữ liệu local. Khi ghi SecureStore lỗi, app không công bố đã đăng nhập, thử xóa record và thu hồi token mới. Nếu đọc/xóa record lỗi, app khóa dữ liệu cá nhân và cho thử lại. Lỗi mạng/5xx giữ credential để xác nhận lại, 401/hết hạn xóa phiên; 403 hiển thị bị hạn chế, không tự cấp quyền.
 
@@ -46,7 +46,7 @@ Profile model chỉ giữ dữ liệu trong bộ nhớ cho tài khoản/epoch hi
 
 `pnpm run typecheck` kiểm tra TypeScript; `pnpm test` trong mobile chạy Vitest cho validation, state đăng ký, HTTP adapter và API origin. Từ root, `pnpm test` chạy cả contract/BE/FE; `pnpm --filter studentmart-backend test:integration` kiểm tra client mobile qua HTTP thật tới PostgreSQL (dùng email UUID và cleanup). Xem [ma trận nghiệm thu #86/#87/#88](../docs/implementation/task-16-02-audit.md).
 
-`pnpm run android` mở Android; `pnpm run ios` yêu cầu macOS cho simulator. Dùng Expo Go tương thích SDK 58 từ [expo.dev/go](https://expo.dev/go) hoặc development build; development build cũ cần build lại sau khi nâng SDK. Web chưa được cấu hình trong starter mobile.
+`pnpm run android` mở Android; `pnpm run ios` yêu cầu macOS cho simulator. Dùng development build cho SDK 59; Expo Go chỉ dùng được khi bản cài hỗ trợ SDK này. Development build cũ cần build lại sau khi nâng SDK. Web chưa được cấu hình trong starter mobile.
 
 ### Kiểm tra điện thoại sau khi quét QR
 
@@ -92,7 +92,7 @@ Logout #95/#96/#97: see [acceptance evidence and device checklist](../docs/imple
 
 The edit screen prefills the real current profile. Save sends only changed whitelisted fields; Unicode length limits match the contract. Lookup choices come from server catalog endpoints (an empty approved catalog stays empty). Failed saves retain the draft; unchanged/invalid/busy forms cannot save. Back asks before discarding unsaved text or a selected image. Foreground identity revalidation preserves a same-account draft while rejecting invalid sessions.
 
-Avatar selection uses `expo-image-picker ~58.0.10`, installed with `pnpm --filter studentmart-mobile exec expo install expo-image-picker`. Avatar uses only the system photo library. Listing photos additionally support camera capture; the config plugin enables camera permission and keeps microphone permission disabled. Native builds must be rebuilt after plugin/dependency changes. Cancel keeps the existing avatar. A selected JPEG/PNG/WebP up to 5 MiB is uploaded as multipart `file` only after explicit confirmation; loading is indeterminate, not a fabricated percentage. Failed upload/delete preserves the existing avatar and supports retry. The server owns final content validation and Cloudinary credentials; none are shipped in the mobile app.
+Avatar selection uses `expo-image-picker ~59.0.0` under Expo SDK 59. Avatar uses only the system photo library. Listing photos additionally support camera capture; the config plugin enables camera permission and keeps microphone permission disabled. Native builds must be rebuilt after plugin/dependency changes. Cancel keeps the existing avatar. A selected JPEG/PNG/WebP up to 5 MiB is uploaded as multipart `file` only after explicit confirmation; loading is indeterminate, not a fabricated percentage. Failed upload/delete preserves the existing avatar and supports retry. The server owns final content validation and Cloudinary credentials; none are shipped in the mobile app.
 
 Tests use injected picker/repository adapters and do not replace native permission/cancel/file/upload/Back checks on Android/iOS. Expo Doctor and bundle export validate configuration/buildability only. Provider end-to-end requires the backend Cloudinary configuration.
 
@@ -102,7 +102,7 @@ Avatar troubleshooting: after picking a new photo, use the dedicated upload butt
 
 Expo SDK 58 installs `expo/fetch` as the default global fetch unless explicitly configured otherwise. Its multipart encoder rejects the legacy plain `{uri,name,type}` object, even if TypeScript casts it to Blob. Avatar production wiring now explicitly pairs `expo/fetch` with an actual `File` from `expo-file-system ~58.0.13`, matching [Expo FileSystem upload guidance](https://docs.expo.dev/versions/v58.0.0/sdk/filesystem/#uploading-files-using-expofetch). It validates local file existence/size before upload, sends the file bytes without base64, and lets Expo generate the multipart boundary.
 
-Errors now distinguish a missing local image (choose again), an immediate transport failure, and a real 30-second deadline. A deadline does not prove server-side rollback; reopen the profile before deciding whether retry is needed. After updating dependencies, rebuild existing custom development clients; Expo Go must support SDK 58. Native phone verification is still required.
+Errors now distinguish a missing local image (choose again), an immediate transport failure, and a real 30-second deadline. A deadline does not prove server-side rollback; reopen the profile before deciding whether retry is needed. After updating dependencies, rebuild existing custom development clients; Expo Go must support the current SDK 59. Native phone verification is still required.
 
 ## Ảnh tin đăng — TASK-04.02 (#124/#126)
 
