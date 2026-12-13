@@ -4,8 +4,12 @@ export const MAX_LISTING_IMAGE_BYTES = 10 * 1024 * 1024;
 export type ListingImageAsset = { uri: string; name: string; mimeType: string; size?: number; width?: number; height?: number };
 export type ListingMedia = { id: string; url: string; width: number; height: number; expiresAt: string };
 export type ListingMediaRepository = { upload(asset: ListingImageAsset): Promise<ListingMedia>; remove(id: string): Promise<void> };
+
+// Only normalized raster formats are allowed across the API boundary. Native
+// picker formats (including HEIC/HEIF) are converted to JPEG before this check.
+const UPLOAD_IMAGE_MIME_TYPES = ["image/jpeg", "image/png", "image/webp"];
 export function imageError(asset: ListingImageAsset): string | null {
-  if (!["image/jpeg", "image/png", "image/webp"].includes(asset.mimeType)) return "Chọn ảnh JPEG, PNG hoặc WebP.";
+  if (!UPLOAD_IMAGE_MIME_TYPES.includes(asset.mimeType.toLowerCase())) return "Không hỗ trợ định dạng ảnh sau xử lý. Hãy chọn lại ảnh.";
   if (asset.size !== undefined && (asset.size <= 0 || asset.size > MAX_LISTING_IMAGE_BYTES)) return "Mỗi ảnh cần lớn hơn 0 và tối đa 10 MiB.";
   if (asset.width !== undefined && asset.height !== undefined && (asset.width > 12000 || asset.height > 12000 || asset.width * asset.height > 24000000)) return "Ảnh tối đa 24 megapixel và mỗi chiều không quá 12000 px.";
   return null;

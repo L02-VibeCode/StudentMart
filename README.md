@@ -234,6 +234,27 @@ Quy ước truy vết:
 | `UF01–UF05` | User Flows, có các nhánh chi tiết. |
 | `TASK-01–TASK-25` | Công việc trên GitHub Issues. |
 
+## Khai báo sử dụng AI
+
+Phần này ghi nhận AI hỗ trợ **viết mã** trong quá trình tích hợp Listings (T07–T08), theo yêu cầu TASK-25: khai báo theo file, mức hỗ trợ và cách xác minh.
+
+**Mức hỗ trợ:** **A0** không dùng AI · **A1** AI gợi ý/đối chiếu · **A2** AI soạn một phần, con người sửa và review · **A3** AI soạn phần lớn, con người chỉ đạo, review và xác minh.
+
+Công cụ: **Claude Code**.
+
+| File | Nội dung AI hỗ trợ | Mức | Xác minh |
+|---|---|---|---|
+| `mobile/src/features/listings/data/public-listing-api.ts` | Bộ đọc strict cho public listing/detail (T07) | A3 | `public-listing-api.test.ts`; typecheck |
+| `mobile/src/features/listings/data/home-repository.ts` | `feed()` → `GET /api/v1/listings` (T07) | A3 | `home-acceptance.test.ts` |
+| `mobile/src/features/listings/data/search-repository.ts` | Tìm kiếm `q`, filter, cursor (T07–T08) | A3 | `search-detail-acceptance.test.ts` |
+| `mobile/src/features/listings/data/listing-detail-repository.ts` | `GET /listings/{id}`, 404/403 (T08) | A3 | `listing-detail.test.ts` |
+| `mobile/src/features/listings/business/search-model.ts`, `presentation/filter-screen.tsx` | Chuẩn hóa filter, giá chỉ cho `SELL` theo D05 (T08) | A2 | test acceptance + typecheck |
+| `mobile/App.tsx` | Nối detail repository + precheck liên hệ (T08) | A2 | typecheck + test |
+
+**Đã kiểm tra:** `pnpm --filter studentmart-mobile typecheck` pass; `pnpm --filter studentmart-mobile test` 21 file / **165 test pass**. Chưa chạy HTTP thật với PostgreSQL/Docker và chưa cài APK lên máy Android.
+
+Các module ngoài danh sách trên do thành viên phụ trách tự khai báo.
+
 ## Tài liệu dự án
 
 | Nội dung | Liên kết |
