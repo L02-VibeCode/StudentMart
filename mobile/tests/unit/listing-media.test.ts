@@ -46,9 +46,9 @@ describe("listing media",()=>{
     expect(model.getSnapshot().entries[0]).toMatchObject({status:"error",asset:image});await model.upload(key);expect(model.confirmedIds()).toEqual([media().id]);
     repository.remove.mockRejectedValueOnce(new Error());await model.remove(key);expect(model.getSnapshot().entries).toHaveLength(1);await model.remove(key);expect(model.getSnapshot().entries).toHaveLength(0);model.dispose();
   });
-  it("caps selection, rejects invalid files and expires confirmed media before submit",async()=>{
+  it("caps selection, rejects unnormalized picker formats and expires confirmed media before submit",async()=>{
     const {model,pick,repository}=await setup();pick.mockResolvedValueOnce(Array.from({length:9},()=>image));await model.choose();expect(model.getSnapshot().entries).toHaveLength(0);
-    pick.mockResolvedValueOnce([{...image,mimeType:"image/heic"}]);await model.choose();await model.upload(model.getSnapshot().entries[0].key);expect(repository.upload).not.toHaveBeenCalled();model.reset();
+    pick.mockResolvedValueOnce([{...image,mimeType:"image/heic",name:"photo.heic"}]);await model.choose();expect(model.getSnapshot().entries[0]).toMatchObject({status:"error"});await model.upload(model.getSnapshot().entries[0].key);expect(repository.upload).not.toHaveBeenCalled();model.reset();
     repository.upload.mockResolvedValueOnce({...media(),expiresAt:new Date(now-1).toISOString()});await model.choose();expect(()=>model.confirmedIds()).toThrow();model.dispose();
   });
   it("discards late A upload and local files on logout/login B",async()=>{
@@ -69,7 +69,7 @@ describe("listing media",()=>{
     expect(repository.upload).toHaveBeenCalledTimes(4);expect(model.confirmedIds()).toHaveLength(3);model.dispose();
   });
   it("enforces file bounds and strict confirmed projection",()=>{
-    expect(imageError({...image,size:10*1024*1024+1})).not.toBeNull();expect(imageError({...image,width:12001})).not.toBeNull();
+    expect(imageError({...image,mimeType:"image/jpeg"})).toBeNull();expect(imageError({...image,mimeType:"image/heic"})).not.toBeNull();expect(imageError({...image,size:10*1024*1024+1})).not.toBeNull();expect(imageError({...image,width:12001})).not.toBeNull();
     expect(imageError({...image,width:6000,height:4001})).not.toBeNull();expect(parseListingMedia(media())).toEqual(media());expect(()=>parseListingMedia({...media(),url:"http://unsafe.invalid"})).toThrow();
   });
   it("uses server acknowledgements and maps size/conflict errors without provider details",async()=>{
