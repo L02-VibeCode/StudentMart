@@ -5,7 +5,7 @@ export type PublicListing = { id: string; title: string; description: string; op
 export type ListingGateway = {
   list(query: string): Promise<PublicListing[]>;
   get(id: string): Promise<PublicListing>;
-  checkContact(id: string, token: string, signal: AbortSignal): Promise<void>;
+  checkContact(id: string, token: string, signal: AbortSignal): Promise<void | { conversationId: string }>;
   checkCreate(token: string, signal: AbortSignal): Promise<void>;
 };
 

@@ -118,6 +118,26 @@ describe("session bootstrap and request guards", () => {
 });
 
 describe("return-to intents", () => {
+  it("opens the contract-returned conversation after confirming listing access", async () => {
+    const { auth, nav, gateway } = setup();
+    await auth.login(loginInput);
+    const conversationId = "22222222-2222-4222-8222-222222222222";
+    gateway.checkContact.mockResolvedValueOnce({ conversationId });
+    await nav.request({ action: "contactListing", listingId });
+    expect(nav.getSnapshot().route).toEqual({ name: "conversation", conversationId });
+    nav.dispose();
+  });
+
+  it("keeps a guest inbox request through login and opens it only after session verification", async () => {
+    const { auth, nav } = setup();
+    await auth.restore();
+    await nav.request({ action: "openInbox" });
+    expect(nav.getSnapshot()).toMatchObject({ route: { name: "login" }, intent: { action: "openInbox" } });
+    await auth.login(loginInput);
+    await vi.waitFor(() => expect(nav.getSnapshot()).toMatchObject({ route: { name: "inbox" }, intent: null, resuming: false }));
+    nav.dispose();
+  });
+
   it("accepts only semantic whitelisted actions and UUIDs, never arbitrary URLs/credentials", () => {
     for (const value of [null, [], { action: "https://evil.test" }, { action: "contactListing", listingId: "bad" },
       { action: "contactListing", listingId, token: "private" }, { action: "createListing", accountId: account().id }, { action: { toString: () => "createListing" } }]) expect(parseIntent(value)).toBeNull();
