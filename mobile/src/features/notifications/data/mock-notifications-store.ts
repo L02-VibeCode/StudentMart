@@ -125,6 +125,18 @@ export function createMockNotificationsStore() {
       });
       if (changed) emit();
     },
+    addNotification(input: { category: NotificationCategory; title: string; body: string }) {
+      const next: MockNotification = {
+        id: `n-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        category: input.category,
+        title: input.title,
+        body: input.body,
+        time: "Vừa xong",
+        read: false,
+      };
+      items = [next, ...items];
+      emit();
+    },
     clearAll() {
       items = [];
       emit();

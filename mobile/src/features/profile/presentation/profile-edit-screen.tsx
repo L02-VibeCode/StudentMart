@@ -29,6 +29,7 @@ type Props = {
   onCreate(): void;
   onChat?: () => void;
   onProfile(): void;
+  onProfileSaved?: (result: { avatarUpdated: boolean; profileUpdated: boolean }) => void;
   unreadChatCount?: number;
 };
 
@@ -41,6 +42,7 @@ export function ProfileEditScreen({
   onCreate,
   onChat,
   onProfile,
+  onProfileSaved,
   unreadChatCount = 0,
 }: Props) {
   const state = useSyncExternalStore(model.subscribe, model.getSnapshot);
@@ -76,6 +78,23 @@ export function ProfileEditScreen({
 
   const errors = model.errors();
   const saving = state.busy || image.busy;
+  const hasChanges = model.dirty() || !!image.pending;
+
+  async function handleSave() {
+    if (saving || !hasChanges) return;
+    if (model.dirty() && Object.keys(errors).length > 0) return;
+    let avatarUpdated = false;
+    let profileUpdated = false;
+    if (image.pending) {
+      avatarUpdated = await avatar.upload();
+    }
+    if (model.dirty()) {
+      profileUpdated = await model.save();
+    }
+    if (avatarUpdated || profileUpdated) {
+      onProfileSaved?.({ avatarUpdated, profileUpdated });
+    }
+  }
 
   function toggleCatalog(kind: "schools" | "areas") {
     if (openCatalog === kind) {
@@ -142,7 +161,11 @@ export function ProfileEditScreen({
                 >
                   <Text style={styles.changePhotoLink}>Thay ảnh đại diện</Text>
                 </Pressable>
-                <Text style={styles.helper}>Chọn ảnh để mọi người dễ nhận ra bạn.</Text>
+                <Text style={image.pending ? styles.pendingHint : styles.helper}>
+                  {image.pending
+                    ? "Đã chọn ảnh mới. Bấm “Lưu thay đổi” để cập nhật ảnh đại diện."
+                    : "Chọn ảnh để mọi người dễ nhận ra bạn."}
+                </Text>
                 {!!image.avatarUrl && (
                   <Pressable
                     accessibilityRole="button"
@@ -169,22 +192,6 @@ export function ProfileEditScreen({
                 )}
               </View>
             </View>
-
-            {image.pending && (
-              <View style={styles.pendingCard}>
-                <Text style={styles.pendingText}>
-                  Ảnh mới chưa được lưu. Tải ảnh lên để cập nhật ảnh đại diện.
-                </Text>
-                <AuthButton
-                  label="Tải ảnh đã chọn lên"
-                  loading={image.busy}
-                  disabled={state.busy}
-                  onPress={() => {
-                    void avatar.upload();
-                  }}
-                />
-              </View>
-            )}
 
             {!!image.message && (
               <Text accessibilityLiveRegion="polite" style={styles.message}>
@@ -375,10 +382,10 @@ export function ProfileEditScreen({
 
                 <AuthButton
                   label="Lưu thay đổi"
-                  loading={state.busy}
-                  disabled={image.busy || !model.dirty() || Object.keys(errors).length > 0}
+                  loading={saving}
+                  disabled={!hasChanges || (model.dirty() && Object.keys(errors).length > 0)}
                   onPress={() => {
-                    void model.save();
+                    void handleSave();
                   }}
                 />
               </>
@@ -439,6 +446,7 @@ const styles = StyleSheet.create({
   removeAvatarText: { color: colors.danger, fontSize: 12.5, fontWeight: "600", marginTop: 2 },
   fieldLabel: { color: colors.textPrimary, fontSize: 14, fontWeight: "600" },
   helper: { color: colors.textSecondary, fontSize: 12, lineHeight: 17 },
+  pendingHint: { color: colors.primaryText, fontSize: 12, lineHeight: 17, fontWeight: "600" },
   pendingCard: { gap: 10, padding: 14, backgroundColor: colors.primarySoft, borderRadius: radius.lg },
   pendingText: { color: colors.warningText, fontSize: 13, lineHeight: 19 },
   message: { color: colors.textPrimary, fontSize: 13.5, lineHeight: 20 },

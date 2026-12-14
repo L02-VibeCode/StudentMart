@@ -418,6 +418,18 @@ export default function App() {
         onCreate={goCreate}
         onChat={goChat}
         onProfile={goProfile}
+        onProfileSaved={({ avatarUpdated, profileUpdated }) => {
+          notificationsStore.addNotification({
+            category: "account",
+            title: avatarUpdated && !profileUpdated ? "Ảnh đại diện đã được cập nhật" : "Hồ sơ đã được cập nhật",
+            body:
+              avatarUpdated && profileUpdated
+                ? "Ảnh đại diện và thông tin cá nhân của bạn đã được lưu."
+                : avatarUpdated
+                  ? "Ảnh đại diện mới của bạn đã được lưu."
+                  : "Thông tin cá nhân của bạn đã được lưu.",
+          });
+        }}
         unreadChatCount={unreadChatCount}
       />
     );
