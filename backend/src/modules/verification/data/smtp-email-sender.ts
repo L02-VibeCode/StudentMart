@@ -1,0 +1,49 @@
+import { createTransport } from "nodemailer";
+import type { AppConfig } from "../../../shared/config/env";
+import type { EmailSender } from "../business/email-sender";
+
+export function schoolOtpMessage(code: string, expiresInMinutes: number) {
+  const expiry = `Mã có hiệu lực trong ${expiresInMinutes} phút.`;
+  const notice = "Nếu bạn không yêu cầu, hãy bỏ qua email này.";
+  return {
+    subject: "Mã xác thực email trường StudentMart",
+    text: `${code}\n${expiry}\n${notice}`,
+    html: `<p><strong>${code}</strong></p><p>${expiry}</p><p>${notice}</p>`,
+  };
+}
+
+export class SmtpEmailSender implements EmailSender {
+  private readonly transport;
+  private readonly from;
+
+  constructor(config: AppConfig) {
+    const { SMTP_HOST, SMTP_PORT, SMTP_SECURE, SMTP_USER, SMTP_PASSWORD, MAIL_FROM } = config;
+    const production = config.NODE_ENV === "production";
+    if (!SMTP_HOST || !SMTP_PORT || SMTP_SECURE === undefined || !MAIL_FROM) {
+      if (production) throw new Error("Configure SMTP_HOST, SMTP_PORT, SMTP_SECURE and MAIL_FROM before starting the API");
+      return;
+    }
+    this.from = MAIL_FROM;
+    this.transport = createTransport({
+      host: SMTP_HOST,
+      port: SMTP_PORT,
+      secure: SMTP_SECURE,
+      requireTLS: production && !SMTP_SECURE,
+      auth: SMTP_USER ? { user: SMTP_USER, pass: SMTP_PASSWORD } : undefined,
+      logger: false,
+      debug: false,
+      connectionTimeout: 10_000,
+      greetingTimeout: 10_000,
+      socketTimeout: 30_000,
+    });
+  }
+
+  async sendSchoolOtp(to: string, code: string, expiresInMinutes: number) {
+    if (!this.transport) throw new Error("SMTP unavailable");
+    try {
+      await this.transport.sendMail({ from: this.from, to, ...schoolOtpMessage(code, expiresInMinutes) });
+    } catch {
+      throw new Error("SMTP delivery failed");
+    }
+  }
+}

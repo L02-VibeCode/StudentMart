@@ -1,6 +1,7 @@
 import {
   Column,
   ManyToOne,
+  OneToOne,
   JoinColumn,
   Check,
   CreateDateColumn,
@@ -10,6 +11,7 @@ import {
 } from "typeorm";
 
 import { School, Area } from "./catalog.entity";
+import type { SchoolEmailVerification } from "../../verification/business/school-email.entity";
 
 export enum AccountRole {
   MEMBER = "MEMBER",
@@ -41,6 +43,8 @@ export class Account {
   @ManyToOne(() => School, { nullable: true, onDelete: "SET NULL" })
   @JoinColumn({ name: "declared_school_id" })
   declaredSchool!: School | null;
+  @OneToOne("SchoolEmailVerification", "account")
+  verification!: SchoolEmailVerification | null;
   @Column({ name: "area_id", type: "uuid", nullable: true })
   areaId!: string | null;
   @ManyToOne(() => Area, { nullable: true, onDelete: "SET NULL" })
