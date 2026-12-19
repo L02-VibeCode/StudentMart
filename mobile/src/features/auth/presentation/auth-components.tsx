@@ -1,69 +1,286 @@
 import { useState, type ReactNode } from "react";
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps } from "react-native";
+import {
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  type TextInputProps,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { colors, radius } from "../../../shared/presentation/theme/design-tokens";
+import { HomeIcon } from "../../listings/presentation/home-icon";
 
-export function AuthLayout({ title, subtitle, children }: { title: string; subtitle: string; children: ReactNode }) {
-  return <SafeAreaView style={styles.safe}>
-    <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : "height"}>
-      <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
-        <View style={styles.content}>
-          <Text style={styles.brand} accessibilityRole="header">StudentMart</Text>
-          <Text style={styles.title} accessibilityRole="header">{title}</Text>
-          <Text style={styles.subtitle}>{subtitle}</Text>
-          <View style={styles.form}>{children}</View>
-        </View>
-      </ScrollView>
-    </KeyboardAvoidingView>
-  </SafeAreaView>;
+export function AuthLayout({
+  title,
+  subtitle,
+  children,
+}: {
+  title: string;
+  subtitle: string;
+  children: ReactNode;
+}) {
+  return (
+    <SafeAreaView style={styles.safe}>
+      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : "height"}>
+        <ScrollView
+          contentContainerStyle={styles.page}
+          keyboardShouldPersistTaps="handled"
+          automaticallyAdjustKeyboardInsets
+        >
+          <View style={styles.content}>
+            <Text style={styles.brand} accessibilityRole="header">
+              StudentMart
+            </Text>
+            <Text style={styles.title} accessibilityRole="header">
+              {title}
+            </Text>
+            <Text style={styles.subtitle}>{subtitle}</Text>
+            <View style={styles.form}>{children}</View>
+          </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
+  );
 }
 
-export function AuthField({ label, error, password, ...props }: TextInputProps & { label: string; error?: string; password?: boolean }) {
+export function AuthField({
+  label,
+  error,
+  password,
+  multiline,
+  ...props
+}: TextInputProps & { label: string; error?: string; password?: boolean }) {
   const [visible, setVisible] = useState(false);
-  return <View style={styles.field}>
-    <Text style={styles.label}>{label}</Text>
-    <View style={[styles.inputRow, error ? styles.inputError : undefined]}>
-      <TextInput {...props} accessibilityLabel={label} accessibilityHint={error || props.accessibilityHint}
-        placeholderTextColor="#767676" style={styles.input} secureTextEntry={password && !visible} />
-      {password && <Pressable onPress={() => setVisible(!visible)} accessibilityRole="button"
-        accessibilityLabel={`${visible ? "Ẩn" : "Hiện"} ${label.toLowerCase()}`} hitSlop={4} style={styles.reveal}>
-        <Text style={styles.link}>{visible ? "Ẩn" : "Hiện"}</Text>
-      </Pressable>}
+  const [focused, setFocused] = useState(false);
+
+  return (
+    <View style={styles.field}>
+      <Text style={styles.label}>{label}</Text>
+      <View
+        style={[
+          styles.inputRow,
+          multiline && styles.inputRowMultiline,
+          focused && styles.inputFocused,
+          error ? styles.inputError : undefined,
+        ]}
+      >
+        <TextInput
+          {...props}
+          multiline={multiline}
+          accessibilityLabel={label}
+          accessibilityHint={error || props.accessibilityHint}
+          placeholderTextColor={colors.textMuted}
+          style={[styles.input, multiline && styles.inputMultiline]}
+          secureTextEntry={password && !visible}
+          onFocus={e => {
+            setFocused(true);
+            props.onFocus?.(e);
+          }}
+          onBlur={e => {
+            setFocused(false);
+            props.onBlur?.(e);
+          }}
+        />
+        {password && (
+          <Pressable
+            onPress={() => setVisible(!visible)}
+            accessibilityRole="button"
+            accessibilityLabel={`${visible ? "Ẩn" : "Hiện"} ${label.toLowerCase()}`}
+            hitSlop={6}
+            style={styles.reveal}
+          >
+            <HomeIcon name={visible ? "eye-off" : "eye"} color={colors.textSecondary} size={20} />
+          </Pressable>
+        )}
+      </View>
+      {!!error && (
+        <Text style={styles.error} accessibilityLiveRegion="polite">
+          {error}
+        </Text>
+      )}
     </View>
-    {!!error && <Text style={styles.error} accessibilityLiveRegion="polite">{error}</Text>}
-  </View>;
+  );
 }
 
-export function AuthButton({ label, loading, disabled, onPress }: { label: string; loading?: boolean; disabled?: boolean; onPress: () => void }) {
-  return <Pressable accessibilityRole="button" accessibilityState={{ disabled: !!loading || !!disabled, busy: !!loading }}
-    disabled={loading || disabled} onPress={onPress} style={({ pressed }) => [styles.button, (loading || disabled) && styles.disabled, pressed && styles.pressed]}>
-    {loading && <ActivityIndicator color="#252525" />}
-    <Text style={styles.buttonText}>{label}</Text>
-  </Pressable>;
+export function AuthButton({
+  label,
+  loading,
+  disabled,
+  variant = "primary",
+  onPress,
+}: {
+  label: string;
+  loading?: boolean;
+  disabled?: boolean;
+  variant?: "primary" | "secondary" | "danger";
+  onPress: () => void;
+}) {
+  const isSecondary = variant === "secondary";
+  const isDanger = variant === "danger";
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ disabled: !!loading || !!disabled, busy: !!loading }}
+      disabled={loading || disabled}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.button,
+        isSecondary && styles.buttonSecondary,
+        isDanger && styles.buttonDanger,
+        (loading || disabled) && styles.disabled,
+        pressed && styles.pressed,
+      ]}
+    >
+      {loading && (
+        <ActivityIndicator
+          color={isSecondary ? colors.textPrimary : isDanger ? colors.danger : colors.textOnPrimary}
+        />
+      )}
+      <Text
+        style={[
+          styles.buttonText,
+          isSecondary && styles.buttonTextSecondary,
+          isDanger && styles.buttonTextDanger,
+        ]}
+      >
+        {label}
+      </Text>
+    </Pressable>
+  );
 }
 
 export const styles = StyleSheet.create({
-  flex: { flex: 1 }, safe: { flex: 1, backgroundColor: "#FFFFFF" },
-  page: { flexGrow: 1, paddingHorizontal: 20, paddingVertical: 28, alignItems: "center" },
-  content: { width: "100%", maxWidth: 480 },
-  brand: { fontSize: 30, fontWeight: "800", color: "#AD4709", marginBottom: 24 },
-  title: { fontSize: 26, fontWeight: "700", color: "#252525", lineHeight: 34 },
-  subtitle: { fontSize: 16, color: "#616161", lineHeight: 24, marginTop: 10 },
-  form: { marginTop: 28, gap: 18 }, field: { gap: 8 },
-  label: { fontSize: 15, color: "#252525", fontWeight: "500" },
-  inputRow: { borderWidth: 1, borderColor: "#C8C8C8", borderRadius: 10, flexDirection: "row", alignItems: "center", minHeight: 52 },
-  input: { flex: 1, minWidth: 0, minHeight: 52, paddingHorizontal: 14, paddingVertical: 12, color: "#252525", fontSize: 16 },
-  inputError: { borderColor: "#AD2424", borderWidth: 2 },
-  reveal: { minWidth: 52, minHeight: 48, alignItems: "center", justifyContent: "center", paddingHorizontal: 10 },
-  link: { color: "#9E4006", fontSize: 15, fontWeight: "600" },
-  error: { color: "#AD2424", fontSize: 14, lineHeight: 21 },
-  errorPanel: { borderRadius: 10, padding: 14, backgroundColor: "#FFF0ED", borderWidth: 1, borderColor: "#E6BDB5" },
-  notice: { borderRadius: 10, padding: 16, backgroundColor: "#EFF8EF", gap: 8 },
-  noticeText: { color: "#24582B", lineHeight: 23, fontSize: 15 },
-  hint: { color: "#616161", fontSize: 13, lineHeight: 20 },
-  button: { minHeight: 52, borderRadius: 10, backgroundColor: "#F07824", justifyContent: "center", alignItems: "center", flexDirection: "row", gap: 10, padding: 14 },
-  buttonText: { fontSize: 17, fontWeight: "700", color: "#252525", textAlign: "center" },
-  disabled: { opacity: 0.6 }, pressed: { opacity: 0.85 },
-  footer: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", alignItems: "center", gap: 4 },
-  footerText: { color: "#616161", fontSize: 15 },
-  textButton: { minHeight: 48, justifyContent: "center", paddingHorizontal: 6 },
+  flex: { flex: 1 },
+  safe: { flex: 1, backgroundColor: colors.surface },
+  page: {
+    flexGrow: 1,
+    paddingHorizontal: 24,
+    paddingVertical: 32,
+    alignItems: "center",
+  },
+  content: { width: "100%", maxWidth: 460 },
+  brand: {
+    fontSize: 28,
+    fontWeight: "800",
+    color: colors.primary,
+    marginBottom: 16,
+    letterSpacing: -0.4,
+  },
+  title: {
+    fontSize: 24,
+    fontWeight: "700",
+    color: colors.textPrimary,
+    lineHeight: 32,
+  },
+  subtitle: {
+    fontSize: 15,
+    color: colors.textSecondary,
+    lineHeight: 22,
+    marginTop: 8,
+  },
+  form: { marginTop: 28, gap: 16 },
+  field: { gap: 7 },
+  label: { fontSize: 14, color: colors.textPrimary, fontWeight: "600" },
+  inputRow: {
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    borderRadius: radius.md,
+    backgroundColor: colors.surface,
+    flexDirection: "row",
+    alignItems: "center",
+    minHeight: 50,
+  },
+  inputRowMultiline: {
+    alignItems: "flex-start",
+    minHeight: 112,
+  },
+  inputFocused: {
+    borderColor: colors.primary,
+    borderWidth: 1.5,
+  },
+  input: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 48,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    color: colors.textPrimary,
+    fontSize: 15,
+  },
+  inputMultiline: {
+    minHeight: 108,
+    textAlignVertical: "top",
+    paddingTop: 12,
+  },
+  inputError: { borderColor: colors.danger, borderWidth: 1.5 },
+  reveal: {
+    minWidth: 46,
+    minHeight: 46,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 10,
+  },
+  link: { color: colors.primary, fontSize: 14, fontWeight: "700" },
+  error: { color: colors.danger, fontSize: 13, lineHeight: 19 },
+  errorPanel: {
+    borderRadius: radius.md,
+    padding: 13,
+    backgroundColor: colors.dangerBg,
+    borderWidth: 1,
+    borderColor: colors.dangerBorder,
+  },
+  notice: {
+    borderRadius: radius.md,
+    padding: 14,
+    backgroundColor: colors.successBg,
+    gap: 6,
+  },
+  noticeText: { color: colors.success, lineHeight: 21, fontSize: 14, fontWeight: "500" },
+  hint: { color: colors.textSecondary, fontSize: 13, lineHeight: 19 },
+  button: {
+    minHeight: 50,
+    borderRadius: radius.md,
+    backgroundColor: colors.primary,
+    justifyContent: "center",
+    alignItems: "center",
+    flexDirection: "row",
+    gap: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 13,
+  },
+  buttonSecondary: {
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+  },
+  buttonDanger: {
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.dangerBorder,
+  },
+  buttonText: {
+    fontSize: 16,
+    fontWeight: "700",
+    color: colors.textOnPrimary,
+    textAlign: "center",
+  },
+  buttonTextSecondary: { color: colors.textPrimary, fontWeight: "600" },
+  buttonTextDanger: { color: colors.danger, fontWeight: "600" },
+  disabled: { opacity: 0.55 },
+  pressed: { opacity: 0.85 },
+  footer: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "center",
+    alignItems: "center",
+    gap: 4,
+    marginTop: 6,
+  },
+  footerText: { color: colors.textSecondary, fontSize: 14 },
+  textButton: { minHeight: 40, justifyContent: "center", paddingHorizontal: 4 },
 });

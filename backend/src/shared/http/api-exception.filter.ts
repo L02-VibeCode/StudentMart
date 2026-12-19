@@ -36,6 +36,8 @@ export function sendApiError(error: unknown, request: FastifyRequest, reply: Fas
         : error.code === "OTP_INVALID" ? "Mã xác thực không đúng."
         : error.code === "OTP_EXPIRED" ? "Mã xác thực đã hết hiệu lực. Hãy yêu cầu mã mới."
         : error.code === "EMAIL_DELIVERY_FAILED" ? "Chưa gửi được email. Vui lòng thử lại."
+        : error.code === "CANNOT_TARGET_SELF" ? "Không thể thực hiện thao tác này với chính bạn."
+        : error.code === "REPORT_ALREADY_PENDING" ? "Bạn đã gửi báo cáo khác cho mục này và đang chờ xem xét."
         : error.code === "NOT_FOUND" ? "Không tìm thấy dữ liệu."
         : error.code === "INVALID_CREDENTIALS" ? "Email hoặc mật khẩu không đúng."
         : error.code === "FORBIDDEN" ? "Tài khoản không được phép truy cập."
@@ -49,7 +51,7 @@ export function sendApiError(error: unknown, request: FastifyRequest, reply: Fas
       fields = {};
       for (const issue of error.issues) {
         const name = String(issue.path[0] ?? "body");
-        fields[["email", "password", "displayName", "bio", "declaredSchoolId", "areaId", "code", "name", "title", "description", "type", "categoryId", "mediaIds", "price", "budget", "condition", "exchangeWanted", "expectedVersion", "action", "cursor", "limit", "status", "listingId", "text", "seq", "before", "after", "challengeId"].includes(name) ? name : "body"] = "Thông tin chưa hợp lệ.";
+        fields[["email", "password", "displayName", "bio", "declaredSchoolId", "areaId", "code", "name", "title", "description", "type", "categoryId", "mediaIds", "price", "budget", "condition", "exchangeWanted", "expectedVersion", "action", "cursor", "limit", "status", "listingId", "text", "seq", "before", "after", "challengeId", "targetType", "targetId", "reason", "accountId", "category", "unreadOnly", "notificationId"].includes(name) ? name : "body"] = "Thông tin chưa hợp lệ.";
       }
     } else if (error instanceof EmailAlreadyExistsError) {
       status = 409;
