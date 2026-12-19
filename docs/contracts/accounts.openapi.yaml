@@ -140,8 +140,8 @@ paths:
         Implemented by TASK-16.06 using the current Account row resolved from the bearer
         session. Returns stored bio (nullable); client accountId parameters never choose
         another identity. Catalog/media sources are not yet integrated, so declaredSchool,
-        area and avatarUrl remain null. Until TASK-18 exists, schoolVerification is
-        UNVERIFIED with school/verifiedAt null. No listing statistics are fabricated.
+        area and avatarUrl remain null. schoolVerification reflects the current
+        school email verification record. No listing statistics are fabricated.
       responses:
         '200':
           $ref: '#/components/responses/PrivateAccount'
@@ -599,7 +599,7 @@ components:
       required: [status, school, verifiedAt]
       description: >-
         UNVERIFIED requires school and verifiedAt null. VERIFIED requires both values.
-        Derive from TASK-18, never from declared school or login email domain.
+        Derive from verified school email, never from declared school or login email domain.
       oneOf:
         - properties:
             status:

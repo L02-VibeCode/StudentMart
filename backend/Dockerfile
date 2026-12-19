@@ -13,8 +13,7 @@ RUN pnpm install --frozen-lockfile
 
 COPY backend/ backend/
 COPY mobile/ mobile/
-COPY docs/contracts/accounts.openapi.yaml docs/contracts/accounts.openapi.yaml
-COPY docs/contracts/listings.openapi.yaml docs/contracts/listings.openapi.yaml
+COPY docs/contracts/ docs/contracts/
 
 RUN pnpm --filter studentmart-backend build \
     && pnpm --filter studentmart-backend deploy --prod --legacy /runtime
