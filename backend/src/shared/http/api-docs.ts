@@ -16,6 +16,8 @@ export function configureApiDocs(app: NestFastifyApplication): void {
   const chat = parse(readFileSync(chatPath, "utf8")) as OpenAPIObject;
   const moderationPath = existsSync(resolve(__dirname, "moderation.openapi.yaml")) ? resolve(__dirname, "moderation.openapi.yaml") : resolve(__dirname, "../../../../docs/contracts/moderation.openapi.yaml");
   const moderation = parse(readFileSync(moderationPath, "utf8")) as OpenAPIObject;
+  const notificationsPath = existsSync(resolve(__dirname, "notifications.openapi.yaml")) ? resolve(__dirname, "notifications.openapi.yaml") : resolve(__dirname, "../../../../docs/contracts/notifications.openapi.yaml");
+  const notifications = parse(readFileSync(notificationsPath, "utf8")) as OpenAPIObject;
   const document = SwaggerModule.createDocument(app, new DocumentBuilder()
     .setTitle("StudentMart API")
     .setDescription("API đang triển khai của StudentMart. Đăng ký tạo tài khoản MEMBER, không cấp phiên đăng nhập.")
@@ -30,10 +32,10 @@ export function configureApiDocs(app: NestFastifyApplication): void {
   document.components = { ...contract.components, ...document.components,
     parameters: { ...listings.components?.parameters, ...contract.components?.parameters, ...document.components?.parameters },
     headers: { ...listings.components?.headers, ...contract.components?.headers, ...document.components?.headers },
-    schemas: { ...contract.components?.schemas, ...listings.components?.schemas, ...chat.components?.schemas, ...moderation.components?.schemas, ...document.components?.schemas } };
+    schemas: { ...contract.components?.schemas, ...listings.components?.schemas, ...chat.components?.schemas, ...moderation.components?.schemas, ...notifications.components?.schemas, ...document.components?.schemas } };
   for (const path of Object.keys(document.paths)) {
     const relativePath=path.replace(/^\/api\/v1(?=\/)/, "");
-    const definition = moderation.paths[relativePath] ?? (relativePath.startsWith("/conversations") ? chat.paths[relativePath] : (relativePath.startsWith("/listing") || relativePath.startsWith("/me/listing") || relativePath === "/catalog/listing-categories") ? listings.paths[relativePath] : contract.paths[relativePath]);
+    const definition = moderation.paths[relativePath] ?? notifications.paths[relativePath] ?? (relativePath.startsWith("/conversations") ? chat.paths[relativePath] : (relativePath.startsWith("/listing") || relativePath.startsWith("/me/listing") || relativePath === "/catalog/listing-categories") ? listings.paths[relativePath] : contract.paths[relativePath]);
     for (const method of ["get", "post", "put", "patch", "delete", "head", "options", "trace"] as const) {
       if (document.paths[path][method] && definition?.[method]) {
         document.paths[path][method] = definition[method];

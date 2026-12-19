@@ -8,6 +8,7 @@ import { AuthModule } from "../../src/modules/auth/auth.module";
 import { ListingsModule } from "../../src/modules/listings/listings.module";
 import { ModerationModule } from "../../src/modules/moderation/moderation.module";
 import { ChatModule } from "../../src/modules/chat/chat.module";
+import { NotificationsModule } from "../../src/modules/notifications/notifications.module";
 import { CHAT_INTERACTION_POLICY, MESSAGE_SENT_HOOKS, type ChatInteractionPolicy, type MessageSentHook } from "../../src/modules/chat/business/chat-ports";
 import { loadConfig } from "../../src/shared/config/env";
 import { configureHttp } from "../../src/shared/http/configure-http";
@@ -31,7 +32,7 @@ Global()(TestDataSourceModule);
 export async function authApp(source: DataSource, hooks: LogoutCleanupHook[] = [], avatarStorage?: AvatarStorage, listingMediaStorage?: ListingMediaStorage, chat: { policy?: ChatInteractionPolicy; messageHooks?: MessageSentHook[] } = {}): Promise<NestFastifyApplication> {
   const config = loadConfig({ NODE_ENV: "test", AUTH_RATE_LIMIT_SECRET: "test-secret-not-for-deployment-123456" });
   const builder = Test.createTestingModule({
-    imports: [TestDataSourceModule.register(source), AuthModule.register(config), ListingsModule.register(config), ChatModule.register(config), ModerationModule.register(config)],
+    imports: [TestDataSourceModule.register(source), AuthModule.register(config), ListingsModule.register(config), ChatModule.register(config), ModerationModule.register(config), NotificationsModule.register(config)],
   }).overrideProvider(LOGOUT_CLEANUP_HOOKS).useValue(hooks);
   if (avatarStorage) builder.overrideProvider(AVATAR_STORAGE).useValue(avatarStorage);
   if(listingMediaStorage)builder.overrideProvider(LISTING_MEDIA_STORAGE).useValue(listingMediaStorage);
