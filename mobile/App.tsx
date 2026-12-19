@@ -46,7 +46,10 @@ import { AccountScreen } from "./src/features/profile/presentation/account-scree
 import { AuthRecoveryScreen } from "./src/features/auth/presentation/auth-recovery-screen";
 import { AuthButton, AuthLayout } from "./src/features/auth/presentation/auth-components";
 import { createSessionNavigation } from "./src/navigation/session-navigation";
-import { unavailableListings } from "./src/features/listings/business/listing-gateway";
+import { featureHttp } from "./src/shared/data/feature-http";
+import { InboxNavigationContext } from "./src/features/listings/presentation/bottom-navigation";
+import { createChatRepository } from "./src/features/chat/data/chat-repository";
+import { InboxScreen, ConversationScreen } from "./src/features/chat/presentation/chat-screens";
 import { AuthError, type LoginInput } from "./src/features/auth/business/auth";
 import { createAccountLogoutResources } from "./src/features/auth/business/account-logout-resources";
 import { createProfileRepository } from "./src/features/profile/data/profile-repository";
@@ -85,17 +88,23 @@ function disposeNotificationModels(accountId?: string) {
   }
 }
 const listingCreateRepository = createListingCreateRepository(API_URL, auth);
+const chatHttp = featureHttp(API_URL, auth);
+const chat = createChatRepository(API_URL, auth);
 const chatStore = createMockChatStore();
 const notificationsStore = createMockNotificationsStore();
 const safetyStore = createMockSafetyStore();
-
 const navigation = createSessionNavigation(auth, {
-  ...unavailableListings,
+  async list() { throw new AuthError("DOMAIN_UNAVAILABLE", "Danh sách tin đăng chưa sẵn sàng."); },
   async get(id) {
     const listing = await detailRepository.get(id);
     return { id: listing.id, title: listing.title, description: listing.description, open: listing.lifecycle.status === "OPEN" };
   },
-  async checkContact() { throw new AuthError("DOMAIN_UNAVAILABLE", "Tính năng nhắn tin chưa sẵn sàng trong phiên bản này."); },
+  async checkContact(id, token, signal) {
+    const result = await chatHttp.request("/conversations", { listingId: id }, token, signal);
+    const conversationId = result?.conversation?.id;
+    if (typeof conversationId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(conversationId)) throw new AuthError("INVALID_RESPONSE", "Không mở được hội thoại.");
+    return { conversationId };
+  },
   async checkCreate() { await listingCreateRepository.catalog(); },
 });
 
@@ -208,7 +217,9 @@ export default function App() {
   }, [state.status, state.account?.id, state.epoch]);
   useEffect(() => {
     const subscription = AppState.addEventListener("change", next => {
-      if (next === "active" && ["profile-edit", "listing-media", "compose", "listing-edit"].includes(navigation.getSnapshot().route.name) && auth.getSnapshot().status === "authenticated") {
+      // Guest forms have no credential to revalidate; keep autofill/background transitions from discarding them.
+      if (next === "active" && ["inbox", "conversation", "profile-edit", "listing-media", "compose", "listing-edit"].includes(navigation.getSnapshot().route.name) && auth.getSnapshot().status === "authenticated") {
+        // Revalidate without replacing the epoch/draft when the system image picker returns.
         void auth.runPrivate(async () => undefined).catch(() => undefined);
       } else if (next === "active" && auth.getSnapshot().status !== "guest") void auth.restore({ force: true });
     });
@@ -222,6 +233,7 @@ export default function App() {
       const route = navigation.getSnapshot().route.name;
       if (["login", "register"].includes(route)) { void cancelLogin(); return true; }
       if (route === "profile-edit" || route === "compose" || route === "listing-edit") return true;
+      if (route === "conversation") { navigation.inbox(); return true; }
       if (route === "notifications") { navigation.closeNotifications(); return true; }
       if (["profile-verification"].includes(route)) { void navigation.request({ action: "openPrivateProfile" }); return true; }
       if (route === "search-filter") { navigation.closeFilters(); return true; }
@@ -235,23 +247,11 @@ export default function App() {
   const goHome = () => { setOverlay(null); navigation.browse(); };
   const goCategories = () => { setOverlay(null); navigation.categories(); };
   const goCreate = () => { setOverlay(null); void navigation.request({ action: "createListing" }); };
-  const goChat = () => { setOverlay({ name: "chat-inbox" }); };
+  const goChat = () => { setOverlay(null); void navigation.request({ action: "openInbox" }); };
   const goProfile = () => { setOverlay(null); void navigation.request({ action: "openPrivateProfile" }); };
 
-  function openListingContact(id: string, listing?: PublicListingDetail) {
-    if (listing) {
-      const convId = chatStore.openForListing({
-        listingId: listing.id,
-        listingTitle: listing.title,
-        listingPrice: detailAmount(listing),
-        listingCoverUrl: listing.images[0]?.url ?? null,
-        peerId: listing.owner.id,
-        peerName: listing.owner.displayName,
-        peerArea: listing.area.name,
-      });
-      setOverlay({ name: "chat-detail", conversationId: convId });
-      return;
-    }
+  function openListingContact(id: string) {
+    setOverlay(null);
     void navigation.request({ action: "contactListing", listingId: id });
   }
 
@@ -382,6 +382,10 @@ export default function App() {
         <AuthButton variant="secondary" label="Hủy, quay lại" onPress={navigation.cancelLogin} />
       </AuthLayout>
     );
+  } else if (route.name === "inbox" && state.status === "authenticated" && state.account) {
+    screen = <InboxScreen key={`${state.account.id}:${state.epoch}`} repository={chat} onOpen={navigation.conversation} onBack={navigation.browse} />;
+  } else if (route.name === "conversation" && state.status === "authenticated" && state.account) {
+    screen = <ConversationScreen key={`${state.account.id}:${state.epoch}:${route.conversationId}`} id={route.conversationId} accountId={state.account.id} repository={chat} onBack={navigation.inbox} />;
   } else if (route.name === "profile" && state.status === "authenticated" && state.account) {
     screen = (
       <AccountScreen
@@ -413,12 +417,7 @@ export default function App() {
         key={`${state.account.id}:${state.epoch}`}
         model={notificationsFor(state.account.id, state.epoch)}
         onBack={navigation.closeNotifications}
-        onOpenConversation={() =>
-          Alert.alert(
-            "Hộp thư chưa sẵn sàng",
-            "Thông báo đã được đánh dấu đã đọc. Mở hội thoại sẽ khả dụng sau khi màn hình T11 được tích hợp.",
-          )
-        }
+        onOpenConversation={navigation.conversation}
         onHome={goHome}
         onCategories={goCategories}
         onCreate={goCreate}
@@ -609,11 +608,12 @@ export default function App() {
       />
     );
   }
-
   return (
     <SafeAreaProvider>
       <StatusBar style="dark" />
-      {screen}
+      <InboxNavigationContext.Provider value={goChat}>
+        {screen}
+      </InboxNavigationContext.Provider>
     </SafeAreaProvider>
   );
 }

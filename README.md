@@ -4,7 +4,7 @@
 
 GitHub workflows and agent skills are local-only: `.github/` and `.agents/` are excluded from Git. Automatic CI/CD is not configured by this branch; run the checks below locally. See [CI/CD reference and current status](docs/ci-cd.md).
 
-The starter uses **React Native + Expo (SDK 58)** in `mobile/` and **NestJS 11 + Fastify** in `backend/`, both with TypeScript. Use Node.js 22.13+ on the 22.x line, 24.3+ on the 24.x line, or 26+, with pnpm 10.34.3. The root pnpm workspace manages both applications with one `pnpm-lock.yaml`.
+The starter uses **React Native 0.89 + Expo (SDK 59)** in `mobile/` and **NestJS 11 + Fastify** in `backend/`, both with TypeScript. Use Node.js 22.13+ on the 22.x line, 24.3+ on the 24.x line, or 26+, with pnpm 10.34.3. The root pnpm workspace manages both applications with one `pnpm-lock.yaml`.
 
 ```sh
 pnpm run setup
@@ -27,7 +27,7 @@ On Windows PowerShell, use `pnpm.cmd` if script execution policy blocks `pnpm`.
 
 Các script tự xác định repository root nên có thể gọi từ thư mục khác. `add.ps1` mặc định dùng tên `SchemaChange` khi không truyền tên; hãy review SQL trước khi chạy `up.ps1`. TypeORM trả exit code 1 nếu không có thay đổi để sinh migration. `check.ps1` chỉ đọc database, trả code 1 khi không kết nối được, còn migration chờ hoặc schema lệch entity. `run.ps1` dùng Ctrl+C để dừng server. Nếu execution policy chặn `.ps1`, chạy bằng `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run.ps1` (thay tên script tương ứng); không cần thay đổi policy toàn máy.
 
-`pnpm run dev` starts the API on port 3000 and Expo on port 8081. Scan the QR code with an Expo Go version compatible with SDK 58 (see [Expo Go downloads](https://expo.dev/go)), or use an emulator/development build. iOS Simulator requires macOS; physical iPhones can connect to Expo from Windows.
+`pnpm run dev` starts the API on port 3000 and Expo on port 8081. This project targets Expo SDK 59; use an SDK 59 development build until an Expo Go build compatible with SDK 59 is available from [expo.dev/go](https://expo.dev/go). iOS Simulator requires macOS; physical iPhones can connect to Expo from Windows.
 
 For a physical phone in LAN development, the app uses Metro's host on port 3000 automatically when `EXPO_PUBLIC_API_URL` is unset or blank. For a separate API host/port or a release build, set this variable in `mobile/.env` to the API origin (e.g. `http://<computer-LAN-IP>:3000` for local testing). Keep the phone and computer on the same network and allow port 3000 through the local firewall. Restart Expo after changing the environment. Android Emulator uses `http://10.0.2.2:3000`; iOS Simulator uses `http://localhost:3000`. See [phone troubleshooting](mobile/README.md#kiểm-tra-điện-thoại-sau-khi-quét-qr).
 

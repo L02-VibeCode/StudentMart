@@ -8,7 +8,7 @@ Nguồn giao tiếp chung là [accounts.openapi.yaml](accounts.openapi.yaml); m�
 
 ## 1. Phạm vi và quyết định tích hợp
 
-- App dùng React Native, Expo SDK 58, React 19.3 và pnpm. Giữ entrypoint `mobile/index.ts`.
+- App dùng React Native 0.89, Expo SDK 59, React 19.3 và pnpm. Giữ entrypoint `mobile/index.ts`.
 - Đăng ký/đăng nhập dùng email thông thường và mật khẩu. Xác thực email trường là luồng riêng của TASK-18, không phải điều kiện đăng nhập, đăng tin hoặc chat.
 - API nghiệp vụ có prefix `/api/v1`. `EXPO_PUBLIC_API_URL` tiếp tục là origin không có prefix, ví dụ `http://10.0.2.2:3000`; repository ghép `/api/v1` đúng một lần. `/health` vẫn ngoài prefix.
 - Credential là opaque bearer token, server sinh ngẫu nhiên 32 byte và encode base64url. Mobile gửi `Authorization: Bearer <token>`; không decode như JWT.

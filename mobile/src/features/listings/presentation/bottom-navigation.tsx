@@ -1,7 +1,9 @@
 import { Alert, Pressable, StyleSheet, Text, View } from "react-native";
+import { createContext, useContext } from "react";
 import { colors } from "../../../shared/presentation/theme/design-tokens";
 import { HomeIcon, type HomeIconName } from "./home-icon";
 
+export const InboxNavigationContext = createContext<(() => void) | null>(null);
 export type BottomTab = "home" | "categories" | "create" | "chat" | "profile";
 
 export function BottomNavigation({
@@ -21,6 +23,7 @@ export function BottomNavigation({
   onProfile(): void;
   unreadChatCount?: number;
 }) {
+  const openInbox = useContext(InboxNavigationContext);
   return (
     <View style={styles.bar} accessibilityRole="tablist">
       <Item label="Trang chủ" icon="home" active={active === "home"} onPress={onHome} />
@@ -33,6 +36,7 @@ export function BottomNavigation({
         badge={unreadChatCount}
         onPress={
           onChat ??
+          openInbox ??
           (() => Alert.alert("Tin nhắn chưa sẵn sàng", "Hộp thư sẽ được bổ sung khi chức năng hội thoại sẵn sàng."))
         }
       />
