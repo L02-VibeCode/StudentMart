@@ -78,6 +78,8 @@ it("requires a secret and returns safe HTTP errors for invalid login and bearer 
       "/api/v1/listing-media/{mediaId}",
       "/api/v1/listings",
       "/api/v1/listings/{listingId}",
+      "/api/v1/me/blocks",
+      "/api/v1/me/blocks/{accountId}",
       "/api/v1/me/listing-submissions/{key}",
       "/api/v1/me/listings",
       "/api/v1/me/listings/{listingId}",
@@ -86,6 +88,7 @@ it("requires a secret and returns safe HTTP errors for invalid login and bearer 
       "/api/v1/notifications/read-all",
       "/api/v1/notifications/unread-count",
       "/api/v1/notifications/{notificationId}/read",
+      "/api/v1/reports",
     ]);
     expect(paths["/api/v1/listings"].get.operationId).toBe("listPublicListings");
     expect(paths["/api/v1/listings"].get.security).toEqual([]);
