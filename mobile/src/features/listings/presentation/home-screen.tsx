@@ -26,6 +26,7 @@ import {
 import { PublicListingCard } from "./public-listing-card";
 import { HomeIcon, type HomeIconName } from "./home-icon";
 
+
 const types: [HomeListingType, string][] = [
   ["SELL", "Tin bán"],
   ["BUY", "Tìm mua"],

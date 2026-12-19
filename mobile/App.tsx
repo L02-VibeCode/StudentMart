@@ -33,7 +33,7 @@ import { createProfileEditModel } from "./src/features/profile/business/profile-
 import { createProfileEditRepository } from "./src/features/profile/data/profile-edit-repository";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { ActivityIndicator, AppState, BackHandler } from "react-native";
+import { ActivityIndicator, Alert, AppState, BackHandler } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { API_URL } from "./src/shared/config/env";
 import { createRegistrationApi } from "./src/features/auth/data/registration-api";
@@ -54,11 +54,13 @@ import { AuthError, type LoginInput } from "./src/features/auth/business/auth";
 import { createAccountLogoutResources } from "./src/features/auth/business/account-logout-resources";
 import { createProfileRepository } from "./src/features/profile/data/profile-repository";
 import { createProfileModel } from "./src/features/profile/business/profile-model";
+import { NotificationsScreen } from "./src/features/notifications/presentation/notifications-screen";
+import { createNotificationsModel } from "./src/features/notifications/business/notifications";
+import { createNotificationsRepository } from "./src/features/notifications/data/notifications-repository";
 import { createMockChatStore } from "./src/features/chat/data/mock-chat-store";
 import { ChatInboxScreen } from "./src/features/chat/presentation/chat-inbox-screen";
 import { ChatDetailScreen } from "./src/features/chat/presentation/chat-detail-screen";
 import { createMockNotificationsStore } from "./src/features/notifications/data/mock-notifications-store";
-import { NotificationsScreen } from "./src/features/notifications/presentation/notifications-screen";
 import { createMockSafetyStore } from "./src/features/safety/data/mock-safety-store";
 import { ReportScreen, type ReportTarget } from "./src/features/safety/presentation/report-screen";
 import { UserProfileScreen, type PublicUserTarget } from "./src/features/safety/presentation/user-profile-screen";
@@ -72,6 +74,19 @@ const detail = createListingDetailModel(detailRepository);
 const register = createRegistrationApi(API_URL);
 const accountResources = createAccountLogoutResources();
 const auth = createAuthCoordinator(createAuthApi(API_URL), credentialStore, Date.now, accountResources);
+const notificationsRepository = createNotificationsRepository(API_URL, auth);
+const notificationModels = new Map<string, ReturnType<typeof createNotificationsModel>>();
+function notificationsFor(accountId: string, epoch: number) {
+  const key = `${accountId}:${epoch}`;
+  let model = notificationModels.get(key);
+  if (!model) { model = createNotificationsModel(notificationsRepository); notificationModels.set(key, model); }
+  return model;
+}
+function disposeNotificationModels(accountId?: string) {
+  for (const [key, model] of notificationModels) {
+    if (!accountId || key.startsWith(`${accountId}:`)) { model.dispose(); notificationModels.delete(key); }
+  }
+}
 const listingCreateRepository = createListingCreateRepository(API_URL, auth);
 const chatHttp = featureHttp(API_URL, auth);
 const chat = createChatRepository(API_URL, auth);
@@ -136,7 +151,8 @@ function editFor(id: string) {
 
 const profile = createProfileModel(createProfileRepository(auth), auth);
 accountResources.register({
-  async clearPrivate() {
+  async clearPrivate(accountId) {
+    disposeNotificationModels(accountId);
     profile.reset();
     profileEdit.reset();
     avatar.reset();
@@ -196,6 +212,10 @@ export default function App() {
   useEffect(() => { void auth.restore(); }, []);
 
   useEffect(() => {
+    const currentKey = state.status === "authenticated" && state.account ? `${state.account.id}:${state.epoch}` : null;
+    for (const [key, model] of notificationModels) if (key !== currentKey) { model.dispose(); notificationModels.delete(key); }
+  }, [state.status, state.account?.id, state.epoch]);
+  useEffect(() => {
     const subscription = AppState.addEventListener("change", next => {
       // Guest forms have no credential to revalidate; keep autofill/background transitions from discarding them.
       if (next === "active" && ["inbox", "conversation", "profile-edit", "listing-media", "compose", "listing-edit"].includes(navigation.getSnapshot().route.name) && auth.getSnapshot().status === "authenticated") {
@@ -214,6 +234,7 @@ export default function App() {
       if (["login", "register"].includes(route)) { void cancelLogin(); return true; }
       if (route === "profile-edit" || route === "compose" || route === "listing-edit") return true;
       if (route === "conversation") { navigation.inbox(); return true; }
+      if (route === "notifications") { navigation.closeNotifications(); return true; }
       if (["profile-verification"].includes(route)) { void navigation.request({ action: "openPrivateProfile" }); return true; }
       if (route === "search-filter") { navigation.closeFilters(); return true; }
       if (route === "listing") { navigation.backFromListing(); return true; }
@@ -268,19 +289,6 @@ export default function App() {
             },
           })
         }
-      />
-    );
-  } else if (overlay?.name === "notifications") {
-    screen = (
-      <NotificationsScreen
-        store={notificationsStore}
-        onBack={() => setOverlay(null)}
-        onHome={goHome}
-        onCategories={goCategories}
-        onCreate={goCreate}
-        onChat={goChat}
-        onProfile={goProfile}
-        unreadChatCount={unreadChatCount}
       />
     );
   } else if (overlay?.name === "report") {
@@ -401,6 +409,21 @@ export default function App() {
           navigation.resetForLogout();
           await auth.endSession();
         }}
+      />
+    );
+  } else if (route.name === "notifications" && state.status === "authenticated" && state.account) {
+    screen = (
+      <NotificationsScreen
+        key={`${state.account.id}:${state.epoch}`}
+        model={notificationsFor(state.account.id, state.epoch)}
+        onBack={navigation.closeNotifications}
+        onOpenConversation={navigation.conversation}
+        onHome={goHome}
+        onCategories={goCategories}
+        onCreate={goCreate}
+        onChat={goChat}
+        onProfile={goProfile}
+        unreadChatCount={unreadChatCount}
       />
     );
   } else if (route.name === "listing-media" && state.status === "authenticated") {
@@ -578,7 +601,7 @@ export default function App() {
         onCreate={goCreate}
         onChat={goChat}
         onProfile={goProfile}
-        onNotifications={() => setOverlay({ name: "notifications" })}
+        onNotifications={() => { void navigation.request({ action: "openNotifications" }); }}
         unreadNotifications={unreadNotifications}
         unreadChatCount={unreadChatCount}
         message={nav.message || state.message}

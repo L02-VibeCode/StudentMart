@@ -1,5 +1,9 @@
 # StudentMart Mobile
 
+## T14 — Notifications
+
+Màn hình chuông thông báo dùng API contract T13 để tải trang cursor và đánh dấu từng thông báo đã đọc; trạng thái UI theo response server, có loading/empty/error/retry/refresh. Nội dung và reference được parse an toàn, phiên/account đổi sẽ xóa dữ liệu riêng tư. Contract backend đang ở PR #167 chưa merge vào `main`; route Conversation phụ thuộc T11 PR #171. Chi tiết implementation và phần nghiệm thu còn chờ: [T14 Mobile Notification](../docs/implementation/t14-mobile-notifications.md).
+
 ## Đăng tin ba loại — #127/#129
 
 Nút **Đăng tin** trên màn hình khám phá hiện đi qua xác minh phiên tới form **Bán / Tìm mua / Trao đổi**, dùng API catalog thật và component ảnh của #124. Bán/Trao đổi cần ảnh đã upload; Tìm mua có thể không có ảnh hoặc ngân sách. Danh mục/khu vực chưa có dữ liệu được duyệt sẽ hiện thông báo và không cho gửi, không dùng danh sách mẫu. Có thể giữ nội dung trong bộ nhớ khi rời form/quay lại trong phiên; persistence sau kill/restart app thuộc TASK-23 #24, chưa triển khai ở đây.
