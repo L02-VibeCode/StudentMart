@@ -1,30 +1,32 @@
-import { useState, useSyncExternalStore } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { ActivityIndicator, Alert, FlatList, Image, Pressable, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { colors, radius } from "../../../shared/presentation/theme/design-tokens";
 import { BottomNavigation } from "../../listings/presentation/bottom-navigation";
 import { HomeIcon, type HomeIconName } from "../../listings/presentation/home-icon";
-import type {
-  MockNotification,
-  MockNotificationsStore,
-  NotificationCategory,
-} from "../data/mock-notifications-store";
+import {
+  formatNotificationTime,
+  type AppNotification,
+  type NotificationCategory,
+  type NotificationsModel,
+} from "../business/notifications";
 
-type FilterTab = "all" | NotificationCategory;
+type FilterTab = "ALL" | NotificationCategory;
 
 const TABS: [FilterTab, string][] = [
-  ["all", "Tất cả"],
-  ["chat", "Tin nhắn"],
-  ["listing", "Tin đăng"],
-  ["account", "Tài khoản"],
+  ["ALL", "Tất cả"],
+  ["MESSAGE", "Tin nhắn"],
+  ["LISTING", "Tin đăng"],
+  ["ACCOUNT", "Tài khoản"],
 ];
 
 const iconFor = (category: NotificationCategory): HomeIconName =>
-  category === "chat" ? "chat" : category === "listing" ? "list" : "mail";
+  category === "MESSAGE" ? "chat" : category === "LISTING" ? "list" : "mail";
 
 export function NotificationsScreen({
-  store,
+  model,
   onBack,
+  onOpenConversation,
   onHome,
   onCategories,
   onCreate,
@@ -32,62 +34,45 @@ export function NotificationsScreen({
   onProfile,
   unreadChatCount = 0,
 }: {
-  store: MockNotificationsStore;
+  model: NotificationsModel;
   onBack(): void;
-  onHome(): void;
-  onCategories(): void;
-  onCreate(): void;
-  onChat(): void;
-  onProfile(): void;
+  onOpenConversation(conversationId: string): void;
+  onHome?: () => void;
+  onCategories?: () => void;
+  onCreate?: () => void;
+  onChat?: () => void;
+  onProfile?: () => void;
   unreadChatCount?: number;
 }) {
-  const all = useSyncExternalStore(store.subscribe, store.getSnapshot);
-  const [tab, setTab] = useState<FilterTab>("all");
+  const state = useSyncExternalStore(model.subscribe, model.getSnapshot);
+  const [tab, setTab] = useState<FilterTab>("ALL");
 
-  const visible = tab === "all" ? all : all.filter(n => n.category === tab);
-  const unreadItems = visible.filter(n => !n.read);
-  const readItems = visible.filter(n => n.read);
+  useEffect(() => {
+    if (model.getSnapshot().status === "idle") void model.load();
+  }, [model]);
 
-  function renderRow(item: MockNotification) {
-    return (
-      <Pressable
-        key={item.id}
-        accessibilityRole="button"
-        onPress={() => {
-          store.markRead(item.id);
-          if (item.category === "chat") onChat();
-        }}
-        style={({ pressed }) => [
-          styles.row,
-          !item.read && styles.rowUnread,
-          pressed && styles.pressed,
-        ]}
-      >
-        <View style={[styles.iconBox, !item.read ? styles.iconBoxUnread : styles.iconBoxRead]}>
-          <HomeIcon
-            name={iconFor(item.category)}
-            color={!item.read ? colors.primary : colors.textSecondary}
-            size={18}
-          />
-        </View>
-        <View style={styles.rowBody}>
-          <Text style={[styles.rowTitle, !item.read && styles.rowTitleUnread]}>{item.title}</Text>
-          <Text numberOfLines={2} style={styles.rowText}>
-            {item.body}
-          </Text>
-          <View style={styles.metaRow}>
-            <Text style={styles.rowTime}>{item.time}</Text>
-            <Text style={!item.read ? styles.unreadLabel : styles.readLabel}>
-              {!item.read ? "• Chưa đọc" : "Đã đọc"}
-            </Text>
-          </View>
-        </View>
-      </Pressable>
-    );
+  const visibleItems =
+    tab === "ALL" ? state.items : state.items.filter(item => item.category === tab);
+  const unreadCount = visibleItems.filter(item => !item.read).length;
+
+  async function open(item: AppNotification) {
+    try {
+      const confirmed = item.read ? item : await model.markRead(item.id);
+      if (!confirmed.conversationId) {
+        Alert.alert(
+          "Không mở được nội dung",
+          "Thông báo không có liên kết hội thoại hợp lệ. Danh sách vẫn hiển thị theo trạng thái đã lưu.",
+        );
+        return;
+      }
+      onOpenConversation(confirmed.conversationId);
+    } catch {
+      /* The row shows the server-safe error and retry action. */
+    }
   }
 
   return (
-    <SafeAreaView style={styles.safe} edges={["top", "left", "right", "bottom"]}>
+    <SafeAreaView edges={["top", "left", "right", "bottom"]} style={styles.safe}>
       <View style={styles.header}>
         <Pressable
           accessibilityRole="button"
@@ -119,65 +104,231 @@ export function NotificationsScreen({
         })}
       </View>
 
-      {visible.length === 0 ? (
-        <View style={styles.emptyWrap}>
-          <View style={styles.emptyCircle}>
-            <HomeIcon name="bell" color={colors.primary} size={32} />
-          </View>
-          <Text style={styles.emptyTitle}>Chưa có thông báo</Text>
-          <Text style={styles.emptySub}>
-            Tin nhắn mới, cập nhật tin đăng và hoạt động tài khoản sẽ xuất hiện tại đây.
+      {state.loadError && state.items.length > 0 && (
+        <View style={styles.refreshError}>
+          <Text accessibilityRole="alert" style={styles.errorText}>
+            {state.loadError}
           </Text>
           <Pressable
             accessibilityRole="button"
-            onPress={onHome}
-            style={({ pressed }) => [styles.exploreBtn, pressed && styles.pressed]}
+            onPress={() => {
+              void model.refresh();
+            }}
+            style={styles.retryButton}
           >
-            <Text style={styles.exploreBtnText}>Khám phá ngay</Text>
+            <Text style={styles.link}>Thử lại</Text>
           </Pressable>
         </View>
-      ) : (
-        <ScrollView contentContainerStyle={styles.scrollContent}>
-          <View style={styles.subBar}>
-            <Text style={styles.unreadCount}>{unreadItems.length} chưa đọc</Text>
-            {unreadItems.length > 0 && (
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => store.markAllRead(tab === "all" ? undefined : tab)}
-              >
-                <Text style={styles.markAllText}>Đánh dấu tất cả đã đọc</Text>
-              </Pressable>
-            )}
-          </View>
-
-          {unreadItems.length > 0 && (
-            <View style={styles.group}>
-              <Text style={styles.groupTitle}>Mới nhất</Text>
-              <View style={styles.groupList}>{unreadItems.map(renderRow)}</View>
-            </View>
-          )}
-
-          {readItems.length > 0 && (
-            <View style={styles.group}>
-              <Text style={styles.groupTitle}>Trước đó</Text>
-              <View style={styles.groupList}>{readItems.map(renderRow)}</View>
-            </View>
-          )}
-
-          <Text style={styles.endNote}>Bạn đã xem hết thông báo trong nhóm này.</Text>
-        </ScrollView>
       )}
 
-      <BottomNavigation
-        active="home"
-        onHome={onHome}
-        onCategories={onCategories}
-        onCreate={onCreate}
-        onChat={onChat}
-        onProfile={onProfile}
-        unreadChatCount={unreadChatCount}
+      <FlatList
+        data={visibleItems}
+        keyExtractor={item => item.id}
+        contentContainerStyle={[styles.list, visibleItems.length === 0 && styles.emptyList]}
+        refreshing={state.refreshing}
+        onRefresh={() => {
+          void model.refresh();
+        }}
+        onEndReached={() => {
+          void model.loadMore();
+        }}
+        onEndReachedThreshold={0.35}
+        ListHeaderComponent={
+          visibleItems.length > 0 ? (
+            <View style={styles.subBar}>
+              <Text style={styles.unreadCount}>{unreadCount} chưa đọc</Text>
+            </View>
+          ) : undefined
+        }
+        ListEmptyComponent={
+          state.status === "loading" ? (
+            <View style={styles.emptyWrap}>
+              <ActivityIndicator color={colors.primary} />
+              <Text style={styles.emptySub}>Đang tải thông báo…</Text>
+            </View>
+          ) : state.status === "error" ? (
+            <View style={styles.emptyWrap}>
+              <Text accessibilityRole="alert" style={styles.emptyTitle}>
+                Chưa tải được thông báo
+              </Text>
+              <Text style={styles.emptySub}>
+                {state.loadError ?? "Kiểm tra kết nối rồi thử lại."}
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  void model.load();
+                }}
+                style={({ pressed }) => [styles.exploreBtn, pressed && styles.pressed]}
+              >
+                <Text style={styles.exploreBtnText}>Thử tải lại</Text>
+              </Pressable>
+            </View>
+          ) : (
+            <View style={styles.emptyWrap}>
+              <View style={styles.emptyCircle}>
+                <HomeIcon name="bell" color={colors.primary} size={32} />
+              </View>
+              <Text accessibilityRole="header" style={styles.emptyTitle}>
+                Chưa có thông báo
+              </Text>
+              <Text style={styles.emptySub}>
+                Tin nhắn mới, cập nhật tin đăng và hoạt động tài khoản sẽ xuất hiện tại đây.
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                onPress={onHome ?? onBack}
+                style={({ pressed }) => [styles.exploreBtn, pressed && styles.pressed]}
+              >
+                <Text style={styles.exploreBtnText}>Khám phá ngay</Text>
+              </Pressable>
+            </View>
+          )
+        }
+        renderItem={({ item }) => (
+          <NotificationRow
+            item={item}
+            busy={!!state.pending[item.id]}
+            error={state.actionErrors[item.id] || null}
+            onOpen={() => {
+              void open(item);
+            }}
+            onRetry={() => {
+              void open(item);
+            }}
+          />
+        )}
+        ListFooterComponent={
+          state.loadingMore ? (
+            <View style={styles.footer}>
+              <ActivityIndicator color={colors.primary} />
+              <Text style={styles.emptySub}>Đang tải thêm…</Text>
+            </View>
+          ) : state.pageError ? (
+            <View style={styles.footerError}>
+              <Text accessibilityRole="alert" style={styles.errorText}>
+                {state.pageError}
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  void model.loadMore();
+                }}
+                style={styles.retryButton}
+              >
+                <Text style={styles.link}>Tải lại trang</Text>
+              </Pressable>
+            </View>
+          ) : visibleItems.length > 0 && !state.nextCursor ? (
+            <Text style={styles.endNote}>Bạn đã xem hết thông báo trong nhóm này.</Text>
+          ) : undefined
+        }
       />
+
+      {onHome && onCategories && onCreate && onProfile && (
+        <BottomNavigation
+          active="home"
+          onHome={onHome}
+          onCategories={onCategories}
+          onCreate={onCreate}
+          onChat={onChat}
+          onProfile={onProfile}
+          unreadChatCount={unreadChatCount}
+        />
+      )}
     </SafeAreaView>
+  );
+}
+
+function NotificationRow({
+  item,
+  busy,
+  error,
+  onOpen,
+  onRetry,
+}: {
+  item: AppNotification;
+  busy: boolean;
+  error: string | null;
+  onOpen(): void;
+  onRetry(): void;
+}) {
+  const title =
+    item.type === "NEW_MESSAGE"
+      ? `${item.actorName ?? "Có người dùng"} đã gửi tin nhắn mới`
+      : "Bạn có thông báo mới";
+  const body = item.listingTitle
+    ? `Tin đăng: ${item.listingTitle}`
+    : "Nội dung liên quan không còn sẵn có";
+  const spoken = `${title}${item.listingTitle ? `, tin đăng ${item.listingTitle}` : ""}, ${formatNotificationTime(item.createdAt)}, ${item.read ? "đã đọc" : "chưa đọc"}`;
+
+  return (
+    <View style={[styles.row, !item.read && styles.rowUnread]}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={spoken}
+        accessibilityHint={
+          item.read ? "Mở nội dung liên quan" : "Đánh dấu đã đọc rồi mở nội dung liên quan"
+        }
+        accessibilityState={{ disabled: busy, busy }}
+        disabled={busy}
+        onPress={onOpen}
+        style={({ pressed }) => [styles.rowPress, pressed && styles.pressed]}
+      >
+        <View style={[styles.iconBox, !item.read ? styles.iconBoxUnread : styles.iconBoxRead]}>
+          <HomeIcon
+            name={iconFor(item.category)}
+            color={!item.read ? colors.primary : colors.textSecondary}
+            size={18}
+          />
+        </View>
+        <View style={styles.rowBody}>
+          <Text style={[styles.rowTitle, !item.read && styles.rowTitleUnread]} numberOfLines={2}>
+            {title}
+          </Text>
+          <Text style={styles.rowText} numberOfLines={2}>
+            {body}
+          </Text>
+          <View style={styles.metaRow}>
+            <Text style={styles.rowTime}>{formatNotificationTime(item.createdAt)}</Text>
+            <Text style={!item.read ? styles.unreadLabel : styles.readLabel}>
+              {!item.read ? "• Chưa đọc" : "Đã đọc"}
+            </Text>
+          </View>
+        </View>
+        {item.thumbnailUrl ? <ListingThumbnail uri={item.thumbnailUrl} /> : null}
+        {busy && <ActivityIndicator accessibilityLabel="Đang cập nhật" color={colors.primary} />}
+      </Pressable>
+      {error ? (
+        <View style={styles.actionError}>
+          <Text accessibilityRole="alert" style={styles.errorText}>
+            {error}
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Thử đánh dấu đã đọc lại"
+            disabled={busy}
+            onPress={onRetry}
+            style={styles.retryButton}
+          >
+            <Text style={styles.link}>{busy ? "Đang thử…" : "Thử lại"}</Text>
+          </Pressable>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+function ListingThumbnail({ uri }: { uri: string }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) return null;
+  return (
+    <Image
+      accessibilityIgnoresInvertColors
+      source={{ uri }}
+      onError={() => setFailed(true)}
+      style={styles.thumbnail}
+    />
   );
 }
 
@@ -213,11 +364,9 @@ const styles = StyleSheet.create({
   tabActive: { backgroundColor: colors.primarySoft },
   tabText: { fontSize: 13, fontWeight: "500", color: colors.textSecondary },
   tabTextActive: { color: colors.primary, fontWeight: "700" },
-  scrollContent: { paddingBottom: 24 },
+  list: { flexGrow: 1, paddingBottom: 24 },
+  emptyList: { flexGrow: 1, justifyContent: "center" },
   subBar: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
     paddingHorizontal: 16,
     paddingVertical: 10,
     backgroundColor: colors.surface,
@@ -225,38 +374,25 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.divider,
   },
   unreadCount: { fontSize: 12.5, color: colors.textSecondary },
-  markAllText: { fontSize: 12.5, fontWeight: "700", color: colors.primary },
-  group: { marginTop: 8 },
-  groupTitle: {
-    fontSize: 12.5,
-    fontWeight: "700",
-    color: colors.textSecondary,
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-  },
-  groupList: {
-    backgroundColor: colors.surface,
-    borderTopWidth: 1,
-    borderBottomWidth: 1,
-    borderColor: colors.divider,
-  },
   row: {
-    flexDirection: "row",
-    gap: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 13,
     backgroundColor: colors.surface,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.divider,
   },
   rowUnread: { backgroundColor: "#FFF6EC" },
+  rowPress: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 13,
+  },
   iconBox: {
     width: 38,
     height: 38,
     borderRadius: 10,
     alignItems: "center",
     justifyContent: "center",
-    marginTop: 2,
   },
   iconBoxUnread: {
     backgroundColor: colors.surface,
@@ -272,12 +408,39 @@ const styles = StyleSheet.create({
   rowTime: { fontSize: 11.5, color: colors.textMuted },
   unreadLabel: { fontSize: 11.5, fontWeight: "700", color: colors.primary },
   readLabel: { fontSize: 11.5, color: colors.textMuted },
-  endNote: {
-    fontSize: 12,
-    color: colors.textMuted,
-    textAlign: "center",
-    paddingVertical: 20,
+  thumbnail: { width: 44, height: 44, borderRadius: radius.sm, backgroundColor: "#EFEFEF" },
+  actionError: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 16,
+    paddingBottom: 10,
+    gap: 8,
   },
+  refreshError: {
+    marginHorizontal: 14,
+    marginTop: 10,
+    padding: 10,
+    borderRadius: radius.sm,
+    backgroundColor: colors.dangerBg,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  errorText: { color: colors.danger, fontSize: 12.5, lineHeight: 18, flexShrink: 1 },
+  retryButton: { minHeight: 34, paddingHorizontal: 8, justifyContent: "center" },
+  link: { color: colors.primary, fontSize: 13, fontWeight: "700" },
+  footer: { minHeight: 52, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
+  footerError: {
+    margin: 14,
+    padding: 12,
+    backgroundColor: colors.dangerBg,
+    borderRadius: radius.sm,
+    alignItems: "center",
+    gap: 4,
+  },
+  endNote: { fontSize: 12, color: colors.textMuted, textAlign: "center", paddingVertical: 20 },
   emptyWrap: {
     flex: 1,
     alignItems: "center",
@@ -295,7 +458,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     marginBottom: 4,
   },
-  emptyTitle: { fontSize: 18, fontWeight: "700", color: colors.textPrimary },
+  emptyTitle: { fontSize: 18, fontWeight: "700", color: colors.textPrimary, textAlign: "center" },
   emptySub: { fontSize: 13.5, lineHeight: 20, color: colors.textSecondary, textAlign: "center" },
   exploreBtn: {
     marginTop: 8,

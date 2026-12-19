@@ -35,3 +35,15 @@ it("detail launched from Home goes back to Home and category tab is a public rou
   const { navigation } = fixture(); navigation.openListing(account().id); navigation.backFromListing(); expect(navigation.getSnapshot().route).toEqual({ name: "browse" });
   navigation.categories(); expect(navigation.getSnapshot().route).toEqual({ name: "browse", categories: true }); navigation.dispose();
 });
+it("gates notifications behind login, resumes the intent after login, and returns to its public origin", async () => {
+  const { auth, navigation } = fixture();
+  await auth.restore();
+  navigation.openHomeSearch({ query: "sách", type: "SELL" });
+  await navigation.request({ action: "openNotifications" });
+  expect(navigation.getSnapshot().route.name).toBe("login");
+  await auth.login({ email: "student@example.edu", password: "password" });
+  await vi.waitFor(() => expect(navigation.getSnapshot().route.name).toBe("notifications"));
+  navigation.closeNotifications();
+  expect(navigation.getSnapshot().route).toMatchObject({ name: "home-search", search: { query: "sách", type: "SELL" } });
+  navigation.dispose();
+});
