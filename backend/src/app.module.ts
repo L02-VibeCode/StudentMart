@@ -3,6 +3,7 @@ import { TypeOrmModule } from "@nestjs/typeorm";
 import { AccountsModule } from "./modules/accounts/accounts.module";
 import { AuthModule } from "./modules/auth/auth.module";
 import { ChatModule } from "./modules/chat/chat.module";
+import { VerificationModule } from "./modules/verification/verification.module";
 import { HealthController } from "./modules/health/presentation/health.controller";
 import { ListingsModule } from "./modules/listings/listings.module";
 import { ModerationModule } from "./modules/moderation/moderation.module";
@@ -22,6 +23,7 @@ export class AppModule {
             AuthModule.register(config),
             ListingsModule.register(config),
             ChatModule.register(config),
+            VerificationModule.register(config),
             ModerationModule.register(config),
             NotificationsModule.register(config),
           ]

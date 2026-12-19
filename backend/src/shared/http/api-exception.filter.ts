@@ -30,6 +30,12 @@ export function sendApiError(error: unknown, request: FastifyRequest, reply: Fas
         : error.code === "LISTING_NOT_OPEN" ? "Tin không còn mở để bắt đầu hội thoại."
         : error.code === "CONVERSATION_READ_ONLY" ? "Hội thoại chỉ còn xem được."
         : error.code === "INTERACTION_BLOCKED" ? "Không thể liên hệ người dùng này."
+        : error.code === "UNSUPPORTED_SCHOOL_DOMAIN" ? "Email này không thuộc miền trường được hỗ trợ."
+        : error.code === "ALREADY_VERIFIED" ? "Email này đã được xác thực cho tài khoản của bạn."
+        : error.code === "SCHOOL_EMAIL_IN_USE" ? "Email trường này đã được xác thực cho tài khoản khác."
+        : error.code === "OTP_INVALID" ? "Mã xác thực không đúng."
+        : error.code === "OTP_EXPIRED" ? "Mã xác thực đã hết hiệu lực. Hãy yêu cầu mã mới."
+        : error.code === "EMAIL_DELIVERY_FAILED" ? "Chưa gửi được email. Vui lòng thử lại."
         : error.code === "CANNOT_TARGET_SELF" ? "Không thể thực hiện thao tác này với chính bạn."
         : error.code === "REPORT_ALREADY_PENDING" ? "Bạn đã gửi báo cáo khác cho mục này và đang chờ xem xét."
         : error.code === "NOT_FOUND" ? "Không tìm thấy dữ liệu."
@@ -45,7 +51,7 @@ export function sendApiError(error: unknown, request: FastifyRequest, reply: Fas
       fields = {};
       for (const issue of error.issues) {
         const name = String(issue.path[0] ?? "body");
-        fields[["email", "password", "displayName", "bio", "declaredSchoolId", "areaId", "code", "name", "title", "description", "type", "categoryId", "mediaIds", "price", "budget", "condition", "exchangeWanted", "expectedVersion", "action", "cursor", "limit", "status", "listingId", "text", "seq", "before", "after", "targetType", "targetId", "reason", "accountId", "category", "unreadOnly", "notificationId"].includes(name) ? name : "body"] = "Thông tin chưa hợp lệ.";
+        fields[["email", "password", "displayName", "bio", "declaredSchoolId", "areaId", "code", "name", "title", "description", "type", "categoryId", "mediaIds", "price", "budget", "condition", "exchangeWanted", "expectedVersion", "action", "cursor", "limit", "status", "listingId", "text", "seq", "before", "after", "challengeId", "targetType", "targetId", "reason", "accountId", "category", "unreadOnly", "notificationId"].includes(name) ? name : "body"] = "Thông tin chưa hợp lệ.";
       }
     } else if (error instanceof EmailAlreadyExistsError) {
       status = 409;

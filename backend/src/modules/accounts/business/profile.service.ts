@@ -2,7 +2,8 @@ import { DataSource, QueryFailedError } from "typeorm";
 import { ZodError } from "zod";
 import { Account } from "./account.entity";
 import { School, Area } from "./catalog.entity";
-import { privateAccountDto } from "./account-projection";
+import { SchoolEmailDomain, SchoolEmailVerification } from "../../verification/business/school-email.entity";
+import { privateAccountDto, withPrivateProfile } from "./account-projection";
 export type UpdateProfileInput = { displayName?: string; bio?: string | null; declaredSchoolId?: string | null; areaId?: string | null };
 export type SchoolCatalogInput = Pick<School, "code" | "name">;
 export type SchoolCatalogUpdate = Partial<SchoolCatalogInput>;
@@ -47,8 +48,11 @@ export class ProfileService {
       const schools = manager.getRepository(School);
       const school = await schools.findOne({ where: { id }, lock: { mode: "pessimistic_write" } });
       if (!school) throw new AuthError(404, "NOT_FOUND");
-      const references = await manager.getRepository(Account).countBy({ declaredSchoolId: id });
-      if (references > 0) throw new AuthError(409, "CATALOG_IN_USE");
+      if (await manager.existsBy(Account, { declaredSchoolId: id })
+        || await manager.existsBy(SchoolEmailDomain, { schoolId: id })
+        || await manager.existsBy(SchoolEmailVerification, { schoolId: id })) {
+        throw new AuthError(409, "CATALOG_IN_USE");
+      }
       await schools.remove(school);
     });
   }
@@ -68,7 +72,8 @@ export class ProfileService {
         }
       }
       await accounts.update({ id: accountId }, input);
-      const saved = await accounts.findOneOrFail({ where: { id: accountId }, relations: { declaredSchool: true, area: true } });
+      const saved = await withPrivateProfile(accounts.createQueryBuilder("account"))
+        .where("account.id = :accountId", { accountId }).getOneOrFail();
       return privateAccountDto(saved);
     });
   }
