@@ -1,10 +1,9 @@
 import { Body, Controller, HttpCode, Inject, Post, Res } from "@nestjs/common";
 import type { FastifyReply } from "fastify";
 import { PublicRoute } from "../../auth/presentation/access.decorators";
-import type { PublicAccount } from "../business/accounts.service";
-import { RegistrationOtpService } from "../business/registration-otp.service";
+import { RegistrationOtpService, type VerifiedRegistrationAccount } from "../business/registration-otp.service";
 
-function registeredAccountDto(account: PublicAccount) {
+function registeredAccountDto(account: VerifiedRegistrationAccount) {
   return {
     account: {
       id: account.id,
@@ -12,10 +11,17 @@ function registeredAccountDto(account: PublicAccount) {
       displayName: account.displayName,
       role: account.role,
       avatarUrl: null,
-      declaredSchool: null,
+      declaredSchool: account.verifiedSchool,
       area: null,
       bio: null,
-      schoolVerification: { status: "UNVERIFIED", school: null, verifiedAt: null },
+      schoolVerification:
+        account.verifiedSchool && account.verifiedAt
+          ? {
+              status: "VERIFIED",
+              school: account.verifiedSchool,
+              verifiedAt: account.verifiedAt.toISOString(),
+            }
+          : { status: "UNVERIFIED", school: null, verifiedAt: null },
       createdAt: account.createdAt.toISOString(),
       updatedAt: account.updatedAt.toISOString(),
     },

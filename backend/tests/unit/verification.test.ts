@@ -1,7 +1,7 @@
 import { createHmac, hkdfSync, randomBytes, randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
 import { loadConfig } from "../../src/shared/config/env";
-import { expired, generateOtp, maskedEmail, OTP, OtpMac, schoolDomain } from "../../src/modules/verification/business/otp";
+import { candidateSchoolDomains, expired, generateOtp, maskedEmail, OTP, OtpMac, schoolDomain } from "../../src/modules/verification/business/otp";
 import { schoolOtpMessage, SmtpEmailSender } from "../../src/modules/verification/data/smtp-email-sender";
 import { challengeSchema, verifySchema } from "../../src/modules/verification/presentation/verification-validation";
 import { VerificationModule } from "../../src/modules/verification/verification.module";
@@ -90,4 +90,12 @@ it("parses strict SMTP settings and requires configuration only for production A
     const sender = new SmtpEmailSender(loadConfig({ NODE_ENV }));
     await expect(sender.sendSchoolOtp("dev@example.invalid", generateOtp(), OTP.lifetimeMinutes)).rejects.toThrow("SMTP unavailable");
   }
+});
+
+it("resolves exact and parent university domains without matching public suffixes or spoofed names", () => {
+  expect(candidateSchoolDomains("sv@hcmut.edu.vn")).toEqual(["hcmut.edu.vn"]);
+  expect(candidateSchoolDomains("sv@student.hcmus.edu.vn")).toEqual(["student.hcmus.edu.vn", "hcmus.edu.vn"]);
+  expect(candidateSchoolDomains("sv@gm.uit.edu.vn")).toEqual(["gm.uit.edu.vn", "uit.edu.vn"]);
+  expect(candidateSchoolDomains("sv@fake-hcmut.edu.vn")).toEqual(["fake-hcmut.edu.vn"]);
+  expect(candidateSchoolDomains("user@gmail.com")).toEqual(["gmail.com"]);
 });

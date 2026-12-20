@@ -3,7 +3,8 @@ import { DataSource, QueryFailedError } from "typeorm";
 import { z } from "zod";
 import { AuthError } from "../../auth/business/auth-errors";
 import type { EmailSender } from "../../verification/business/email-sender";
-import { expired, generateOtp, maskedEmail, OTP, OtpMac } from "../../verification/business/otp";
+import { candidateSchoolDomains, expired, generateOtp, maskedEmail, OTP, OtpMac } from "../../verification/business/otp";
+import { SchoolEmailDomain, SchoolEmailVerification } from "../../verification/business/school-email.entity";
 import { Account, AccountRole } from "./account.entity";
 import type { PublicAccount } from "./accounts.service";
 import { EmailAlreadyExistsError } from "./registration-errors";
@@ -33,6 +34,10 @@ const verifyChallengeSchema = z.strictObject({
   code: z.string().trim().regex(/^\d{6}$/),
 });
 
+export type VerifiedRegistrationAccount = PublicAccount & {
+  verifiedSchool: { id: string; name: string } | null;
+  verifiedAt: Date | null;
+};
 export type RegistrationChallengeDto = {
   id: string;
   maskedEmail: string;
@@ -133,7 +138,7 @@ export class RegistrationOtpService {
     };
   }
 
-  async verifyChallenge(input: unknown): Promise<PublicAccount> {
+  async verifyChallenge(input: unknown): Promise<VerifiedRegistrationAccount> {
     const { challengeId, code } = verifyChallengeSchema.parse(input);
     const current = this.now();
 
@@ -166,12 +171,40 @@ export class RegistrationOtpService {
         throw new AuthError(400, challenge.status === "LOCKED" ? "OTP_EXPIRED" : "OTP_INVALID");
       }
 
+      // Check if the verified registration email belongs to a supported university domain.
+      const domainCandidates = candidateSchoolDomains(challenge.email);
+      let matchedDomain: SchoolEmailDomain | null = null;
+      if (domainCandidates.length > 0) {
+        const matches = await manager
+          .createQueryBuilder(SchoolEmailDomain, "d")
+          .innerJoinAndSelect("d.school", "school")
+          .where("d.domain IN (:...domains)", { domains: domainCandidates })
+          .andWhere("d.active = true")
+          .getMany();
+        matchedDomain =
+          domainCandidates
+            .map(candidate => matches.find(m => m.domain === candidate))
+            .find((m): m is SchoolEmailDomain => !!m) ?? null;
+      }
+
+      // Ensure the school email is not already claimed as a verified school email on another account.
+      let canAutoVerifySchool = false;
+      if (matchedDomain) {
+        const alreadyClaimed = await manager
+          .createQueryBuilder(SchoolEmailVerification, "v")
+          .where("v.email = :email", { email: challenge.email })
+          .andWhere("v.verifiedAt IS NOT NULL")
+          .getExists();
+        canAutoVerifySchool = !alreadyClaimed;
+      }
+
       const accountRepo = manager.getRepository(Account);
       const account = accountRepo.create({
         email: challenge.email,
         displayName: challenge.displayName,
         role: AccountRole.MEMBER,
         passwordHash: challenge.passwordHash,
+        declaredSchoolId: canAutoVerifySchool && matchedDomain ? matchedDomain.schoolId : null,
       });
 
       let saved: Account;
@@ -188,6 +221,20 @@ export class RegistrationOtpService {
         throw error;
       }
 
+      let verifiedSchool: { id: string; name: string } | null = null;
+      let verifiedAt: Date | null = null;
+      if (canAutoVerifySchool && matchedDomain) {
+        await manager.save(SchoolEmailVerification, {
+          accountId: saved.id,
+          email: challenge.email,
+          emailVersion: 1,
+          schoolId: matchedDomain.schoolId,
+          verifiedAt: current,
+        });
+        verifiedSchool = { id: matchedDomain.school.id, name: matchedDomain.school.name };
+        verifiedAt = current;
+      }
+
       challenge.status = "VERIFIED";
       await repo.save(challenge);
 
@@ -198,6 +245,8 @@ export class RegistrationOtpService {
         role: saved.role,
         createdAt: saved.createdAt,
         updatedAt: saved.updatedAt,
+        verifiedSchool,
+        verifiedAt,
       };
     });
   }

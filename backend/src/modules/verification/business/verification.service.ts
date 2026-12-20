@@ -4,7 +4,7 @@ import { Account } from "../../accounts/business/account.entity";
 import { verificationDto } from "../../accounts/business/account-projection";
 import { AuthError } from "../../auth/business/auth-errors";
 import type { EmailSender } from "./email-sender";
-import { expired, generateOtp, maskedEmail, OTP, OtpMac, schoolDomain } from "./otp";
+import { candidateSchoolDomains, expired, generateOtp, maskedEmail, OTP, OtpMac } from "./otp";
 import { enforceSendLimits } from "./rate-limit";
 import { SchoolEmailDomain, SchoolEmailOtp, SchoolEmailVerification, VERIFIED_EMAIL_INDEX } from "./school-email.entity";
 
@@ -50,7 +50,14 @@ export class VerificationService {
   async challenge(accountId: string, email: string) {
     const { otp, code } = await this.source.transaction(async manager => {
       await lockActor(manager, accountId);
-      if (!await manager.existsBy(SchoolEmailDomain, { domain: schoolDomain(email), active: true })) {
+      const candidates = candidateSchoolDomains(email);
+      const domainMatch = candidates.length
+        ? await manager.createQueryBuilder(SchoolEmailDomain, "d")
+            .where("d.domain IN (:...domains)", { domains: candidates })
+            .andWhere("d.active = true")
+            .getOne()
+        : null;
+      if (!domainMatch) {
         throw new AuthError(400, "UNSUPPORTED_SCHOOL_DOMAIN");
       }
       const record = await manager.findOneBy(SchoolEmailVerification, { accountId });
@@ -116,9 +123,15 @@ export class VerificationService {
           throw new AuthError(410, "OTP_EXPIRED");
         }
 
-        const domain = await manager.createQueryBuilder(SchoolEmailDomain, "d").innerJoinAndSelect("d.school", "school")
-          .where("d.domain = :domain", { domain: schoolDomain(otp.email) })
-          .setLock("pessimistic_read", undefined, ["d"]).getOne();
+        const candidates = candidateSchoolDomains(otp.email);
+        const matches = candidates.length
+          ? await manager.createQueryBuilder(SchoolEmailDomain, "d").innerJoinAndSelect("d.school", "school")
+              .where("d.domain IN (:...domains)", { domains: candidates })
+              .setLock("pessimistic_read", undefined, ["d"]).getMany()
+          : [];
+        const domain = candidates
+          .map(candidate => matches.find(m => m.domain === candidate))
+          .find((m): m is SchoolEmailDomain => !!m);
         if (!domain?.active) throw new AuthError(400, "UNSUPPORTED_SCHOOL_DOMAIN");
 
         if (!this.mac.matches(id, code, otp.codeHash)) {

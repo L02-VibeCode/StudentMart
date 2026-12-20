@@ -10,6 +10,7 @@ export type ApiRequest = (url: string, init?: RequestInit) => Promise<Response>;
 
 function parseRegisteredAccount(response: Response, body: any): RegisteredAccount {
   const account = body?.account;
+  const verificationStatus = account?.schoolVerification?.status;
   if (
     response.status !== 201 ||
     !account ||
@@ -17,7 +18,7 @@ function parseRegisteredAccount(response: Response, body: any): RegisteredAccoun
     typeof account.email !== "string" ||
     typeof account.displayName !== "string" ||
     account.role !== "MEMBER" ||
-    account.schoolVerification?.status !== "UNVERIFIED" ||
+    (verificationStatus !== "UNVERIFIED" && verificationStatus !== "VERIFIED") ||
     body.session !== undefined
   ) {
     throw new RegistrationError("Chưa xác nhận được kết quả đăng ký. Vui lòng kiểm tra trước khi thử lại.");
