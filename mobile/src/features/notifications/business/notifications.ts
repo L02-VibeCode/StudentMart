@@ -14,6 +14,8 @@ export type AppNotification = {
   listingId: string | null;
   listingTitle: string | null;
   thumbnailUrl: string | null;
+  title?: string | null;
+  body?: string | null;
 };
 export type NotificationPage = { items: AppNotification[]; nextCursor: string | null };
 export type UnreadNotificationCounts = {
@@ -25,6 +27,8 @@ export interface NotificationsRepository {
   markRead(id: string): Promise<AppNotification>;
   unreadCount?(): Promise<UnreadNotificationCounts>;
   readAll?(category?: NotificationCategory): Promise<{ updated: number }>;
+  registerPushToken?(token: string, platform: "android" | "ios" | "web"): Promise<void>;
+  unregisterPushToken?(token: string): Promise<void>;
 }
 export type NotificationState = {
   status: "idle" | "loading" | "ready" | "error";

@@ -33,7 +33,7 @@ import { SchoolVerificationScreen } from "./src/features/profile/presentation/sc
 import { createProfileEditModel } from "./src/features/profile/business/profile-edit-model";
 import { createProfileEditRepository } from "./src/features/profile/data/profile-edit-repository";
 import { StatusBar } from "expo-status-bar";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ActivityIndicator, Alert, AppState, BackHandler } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { API_URL } from "./src/shared/config/env";
@@ -62,6 +62,7 @@ import { createModerationRepository } from "./src/features/moderation/data/moder
 import { NotificationsScreen } from "./src/features/notifications/presentation/notifications-screen";
 import { createNotificationsModel } from "./src/features/notifications/business/notifications";
 import { createNotificationsRepository } from "./src/features/notifications/data/notifications-repository";
+import { registerForPushNotifications, subscribePushResponses } from "./src/features/notifications/data/push-notifications";
 import { createMockChatStore } from "./src/features/chat/data/mock-chat-store";
 import { ChatInboxScreen } from "./src/features/chat/presentation/chat-inbox-screen";
 import { ChatDetailScreen } from "./src/features/chat/presentation/chat-detail-screen";
@@ -220,6 +221,7 @@ export default function App() {
   const [overlay, setOverlay] = useState<UiOverlay>(null);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
   const [unreadChatCount, setUnreadChatCount] = useState(0);
+  const registeredPushTokenRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (state.status !== "authenticated" || !state.account) {
@@ -267,6 +269,31 @@ export default function App() {
       clearInterval(timer);
     };
   }, [state.status, state.account?.id, state.epoch, nav.route.name]);
+
+  useEffect(() => {
+    if (state.status !== "authenticated" || !state.account) return;
+    let cancelled = false;
+    void registerForPushNotifications().then(device => {
+      if (cancelled || !device) return;
+      registeredPushTokenRef.current = device.token;
+      void notificationsRepository.registerPushToken?.(device.token, device.platform).catch(() => undefined);
+    });
+    return () => { cancelled = true; };
+  }, [state.status, state.account?.id, state.epoch]);
+
+  useEffect(() => {
+    return subscribePushResponses(data => {
+      if (data.conversationId) {
+        navigation.conversation(data.conversationId);
+      } else if (data.listingId) {
+        navigation.openListing(data.listingId);
+      } else if (data.category === "ACCOUNT") {
+        void navigation.request({ action: "openPrivateProfile" });
+      } else {
+        void navigation.request({ action: "openNotifications" });
+      }
+    });
+  }, []);
 
   useEffect(() => {
     if (state.status === "authenticated" && moderation.getSnapshot().blocksStatus === "idle") {
@@ -509,6 +536,11 @@ export default function App() {
         unreadChatCount={unreadChatCount}
         blockedCount={moderationState.blocks.length}
         onEndSession={async () => {
+          const pushToken = registeredPushTokenRef.current;
+          registeredPushTokenRef.current = null;
+          if (pushToken) {
+            await notificationsRepository.unregisterPushToken?.(pushToken).catch(() => undefined);
+          }
           setOverlay(null);
           navigation.resetForLogout();
           await auth.endSession();
@@ -522,6 +554,7 @@ export default function App() {
         model={notificationsFor(state.account.id, state.epoch)}
         onBack={navigation.closeNotifications}
         onOpenConversation={navigation.conversation}
+        onOpenListing={navigation.openListing}
         onHome={goHome}
         onCategories={goCategories}
         onCreate={goCreate}

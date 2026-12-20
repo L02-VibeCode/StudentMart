@@ -2,30 +2,46 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import type { DataSource } from "typeorm";
 import { AuthError } from "../../auth/business/auth-errors";
 import type { NotificationQuery } from "../presentation/notification-validation";
-import type { Notification, NotificationCategory } from "./notification.entity";
+import { DevicePushToken, type PushPlatform } from "./device-push-token.entity";
+import type { NotificationCategory, NotificationType } from "./notification.entity";
 
-const VISIBLE = `n."recipientId" = $1 AND EXISTS (
-  SELECT 1 FROM "ConversationParticipant" p
-  WHERE p."conversationId" = n."conversationId" AND p."accountId" = n."recipientId"
+const VISIBLE = `n."recipientId" = $1 AND (
+  n.category <> 'MESSAGE' OR EXISTS (
+    SELECT 1 FROM "ConversationParticipant" p
+    WHERE p."conversationId" = n."conversationId" AND p."accountId" = n."recipientId"
+  )
 )`;
 
 const VIEW = `
 SELECT n.id, n.type, n.category, n."createdAt", n."readAt", n."conversationId", n."messageId", n.seq,
+  n.title AS "notificationTitle", n.body AS "notificationBody",
   to_char(n."createdAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "cursorAt",
-  n."listingId", l.title, media.url AS "thumbnailUrl",
+  n."listingId", l.title AS "listingTitle", media.url AS "thumbnailUrl",
   n."actorId", a.display_name AS "displayName", a.avatar_url AS "avatarUrl"
 FROM "Notification" n
-JOIN "Account" a ON a.id = n."actorId"
-JOIN "Listing" l ON l.id = n."listingId"
+LEFT JOIN "Account" a ON a.id = n."actorId"
+LEFT JOIN "Listing" l ON l.id = n."listingId"
 LEFT JOIN "ListingImage" image ON image."listingId" = l.id AND image.position = 0
 LEFT JOIN "ListingMedia" media ON media.id = image."mediaId"
 WHERE ${VISIBLE}`;
 
-type NotificationRow = Omit<Notification, "recipient" | "recipientId" | "message"> & {
+type NotificationRow = {
+  id: string;
+  type: NotificationType;
+  category: NotificationCategory;
+  createdAt: Date;
+  readAt: Date | null;
+  conversationId: string | null;
+  messageId: string | null;
+  seq: number | null;
+  notificationTitle: string | null;
+  notificationBody: string | null;
   cursorAt: string;
-  title: string;
+  listingId: string | null;
+  listingTitle: string | null;
   thumbnailUrl: string | null;
-  displayName: string;
+  actorId: string | null;
+  displayName: string | null;
   avatarUrl: string | null;
 };
 
@@ -37,10 +53,16 @@ function item(row: NotificationRow) {
     read: row.readAt !== null,
     readAt: row.readAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
-    conversation: { id: row.conversationId },
-    message: { id: row.messageId, seq: row.seq },
-    listing: { id: row.listingId, title: row.title, thumbnailUrl: row.thumbnailUrl },
-    actor: { id: row.actorId, displayName: row.displayName, avatarUrl: row.avatarUrl },
+    conversation: row.conversationId ? { id: row.conversationId } : null,
+    message: row.messageId && row.seq !== null ? { id: row.messageId, seq: row.seq } : null,
+    listing: row.listingId && row.listingTitle
+      ? { id: row.listingId, title: row.listingTitle, thumbnailUrl: row.thumbnailUrl }
+      : null,
+    actor: row.actorId && row.displayName
+      ? { id: row.actorId, displayName: row.displayName, avatarUrl: row.avatarUrl }
+      : null,
+    ...(row.notificationTitle ? { title: row.notificationTitle } : {}),
+    ...(row.notificationBody ? { body: row.notificationBody } : {}),
   };
 }
 
@@ -114,5 +136,23 @@ export class NotificationService {
        WHERE target.id = s.id AND target."readAt" IS NULL`,
       category ? [actorId, category] : [actorId]);
     return { updated };
+  }
+
+  async registerPushToken(actorId: string, token: string, platform: PushPlatform) {
+    await this.source.query(
+      `INSERT INTO "DevicePushToken" ("accountId", "token", "platform", "createdAt", "updatedAt")
+       VALUES ($1, $2, $3, NOW(), NOW())
+       ON CONFLICT ("token") DO UPDATE
+         SET "accountId" = EXCLUDED."accountId",
+             "platform" = EXCLUDED."platform",
+             "updatedAt" = NOW()`,
+      [actorId, token, platform],
+    );
+    return { registered: true };
+  }
+
+  async unregisterPushToken(actorId: string, token: string) {
+    await this.source.getRepository(DevicePushToken).delete({ accountId: actorId, token });
+    return { unregistered: true };
   }
 }

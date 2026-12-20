@@ -3,6 +3,7 @@ import { DataSource, EntityManager, In, QueryFailedError } from "typeorm";
 import { Account } from "../../accounts/business/account.entity";
 import { verificationDto } from "../../accounts/business/account-projection";
 import { AuthError } from "../../auth/business/auth-errors";
+import { recordNotification, sendExpoPush } from "../../notifications/business/notification-publisher";
 import type { EmailSender } from "./email-sender";
 import { candidateSchoolDomains, expired, generateOtp, maskedEmail, OTP, OtpMac } from "./otp";
 import { enforceSendLimits } from "./rate-limit";
@@ -144,9 +145,21 @@ export class VerificationService {
         }
         await manager.update(SchoolEmailOtp, id, { status: "CONSUMED" });
         await manager.update(SchoolEmailVerification, { accountId }, { verifiedAt: now, schoolId: domain.schoolId });
-        return { kind: "SUCCESS", value: verificationDto({ verifiedAt: now, school: domain.school }) } as const;
+        await recordNotification(manager, {
+          recipientId: accountId,
+          type: "SCHOOL_VERIFIED",
+          category: "ACCOUNT",
+          title: "Xác thực email trường thành công",
+          body: `Tài khoản đã được xác thực thuộc ${domain.school.name}.`,
+        });
+        return { kind: "SUCCESS", schoolName: domain.school.name, value: verificationDto({ verifiedAt: now, school: domain.school }) } as const;
       });
       if (result.kind === "INVALID_OTP") throw new AuthError(400, "OTP_INVALID");
+      void sendExpoPush(this.source, accountId, {
+        title: "Xác thực email trường thành công",
+        body: `Tài khoản đã được xác thực thuộc ${result.schoolName}.`,
+        data: { category: "ACCOUNT", type: "SCHOOL_VERIFIED" },
+      });
       return result.value;
     } catch (error) {
       if (!(error instanceof QueryFailedError) || error.driverError.code !== "23505" ||

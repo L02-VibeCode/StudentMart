@@ -12,5 +12,12 @@ export const notificationQuerySchema = z.strictObject({
   cursor: z.string().min(1).max(1024).optional(),
 });
 export const readAllSchema = z.strictObject({ category: category.optional() });
+export const registerPushTokenSchema = z.strictObject({
+  token: z.string().trim().min(10).max(255),
+  platform: z.enum(["android", "ios", "web"]),
+});
+export const unregisterPushTokenSchema = z.strictObject({
+  token: z.string().trim().min(10).max(255),
+});
 
 export type NotificationQuery = z.output<typeof notificationQuerySchema>;

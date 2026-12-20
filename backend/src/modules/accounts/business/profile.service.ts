@@ -8,6 +8,7 @@ export type UpdateProfileInput = { displayName?: string; bio?: string | null; ph
 export type SchoolCatalogInput = Pick<School, "code" | "name">;
 export type SchoolCatalogUpdate = Partial<SchoolCatalogInput>;
 import { AuthError } from "../../auth/business/auth-errors";
+import { recordNotification, sendExpoPush } from "../../notifications/business/notification-publisher";
 
 function isSchoolCodeConflict(error: unknown): boolean {
   return error instanceof QueryFailedError
@@ -72,9 +73,23 @@ export class ProfileService {
         }
       }
       await accounts.update({ id: accountId }, input);
+      await recordNotification(manager, {
+        recipientId: accountId,
+        type: "PROFILE_UPDATED",
+        category: "ACCOUNT",
+        title: "Hồ sơ đã được cập nhật",
+        body: "Thông tin cá nhân của bạn đã được lưu thành công.",
+      });
       const saved = await withPrivateProfile(accounts.createQueryBuilder("account"))
         .where("account.id = :accountId", { accountId }).getOneOrFail();
       return privateAccountDto(saved);
+    }).then(dto => {
+      void sendExpoPush(this.source, accountId, {
+        title: "Hồ sơ đã được cập nhật",
+        body: "Thông tin cá nhân của bạn đã được lưu thành công.",
+        data: { category: "ACCOUNT", type: "PROFILE_UPDATED" },
+      });
+      return dto;
     });
   }
 }

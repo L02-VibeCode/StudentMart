@@ -4,6 +4,7 @@ import { AvatarCleanup } from "./avatar-cleanup.entity";
 import { privateAccountDto, withPrivateProfile } from "./account-projection";
 import type { AvatarStorage, StoredAvatar } from "./avatar-storage";
 import { AuthError } from "../../auth/business/auth-errors";
+import { recordNotification, sendExpoPush } from "../../notifications/business/notification-publisher";
 export class AvatarService {
   constructor(private readonly source: DataSource, private readonly storage: AvatarStorage) {}
   async cleanup(accountId: string) {
@@ -32,9 +33,21 @@ export class AvatarService {
         if (current.loginDisabledAt) throw new AuthError(403, "FORBIDDEN");
         if (current.avatarPublicId) await manager.getRepository(AvatarCleanup).save({accountId, publicId:current.avatarPublicId});
         await repo.update(accountId, {avatarUrl:uploaded.url,avatarPublicId:uploaded.publicId});
+        await recordNotification(manager, {
+          recipientId: accountId,
+          type: "AVATAR_UPDATED",
+          category: "ACCOUNT",
+          title: "Ảnh đại diện đã được cập nhật",
+          body: "Ảnh đại diện mới của bạn đã được lưu trên hồ sơ.",
+        });
         const saved = await withPrivateProfile(repo.createQueryBuilder("account"))
           .where("account.id = :accountId", { accountId }).getOneOrFail();
         return privateAccountDto(saved);
+      });
+      void sendExpoPush(this.source, accountId, {
+        title: "Ảnh đại diện đã được cập nhật",
+        body: "Ảnh đại diện mới của bạn đã được lưu trên hồ sơ.",
+        data: { category: "ACCOUNT", type: "AVATAR_UPDATED" },
       });
       await this.cleanup(accountId); return result;
     } catch (error) {
