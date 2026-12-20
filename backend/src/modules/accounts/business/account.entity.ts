@@ -54,6 +54,12 @@ export class Account {
   @Column({ type: "varchar", length: 500, nullable: true })
   bio!: string | null;
 
+  @Column({ name: "phone_number", type: "varchar", length: 20, nullable: true })
+  phoneNumber!: string | null;
+
+  @Column({ type: "varchar", length: 300, nullable: true })
+  address!: string | null;
+
   @Column({
     type: "enum",
     enum: AccountRole,

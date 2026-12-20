@@ -219,6 +219,25 @@ export function ProfileEditScreen({
                     onChangeText={value => model.change("displayName", value)}
                   />
                   <AuthField
+                    label="Số điện thoại"
+                    placeholder="Nhập số điện thoại liên hệ"
+                    value={state.draft.phoneNumber}
+                    error={errors.phoneNumber}
+                    keyboardType="phone-pad"
+                    editable={!state.busy}
+                    returnKeyType="next"
+                    onChangeText={value => model.change("phoneNumber", value)}
+                  />
+                  <AuthField
+                    label="Địa chỉ nơi ở"
+                    placeholder="Ví dụ: KTX Khu A, phòng B204 hoặc địa chỉ trọ"
+                    value={state.draft.address}
+                    error={errors.address}
+                    editable={!state.busy}
+                    returnKeyType="next"
+                    onChangeText={value => model.change("address", value)}
+                  />
+                  <AuthField
                     label="Giới thiệu"
                     placeholder="Viết vài dòng ngắn giới thiệu về bạn..."
                     value={state.draft.bio}
@@ -346,13 +365,6 @@ export function ProfileEditScreen({
                     </View>
                   );
                 })}
-
-                <View style={styles.privacyCard}>
-                  <HomeIcon name="alert" color={colors.primary} size={17} />
-                  <Text style={styles.privacyText}>
-                    Không công khai email trường, số điện thoại hay địa chỉ riêng của bạn.
-                  </Text>
-                </View>
 
                 {!!state.message && (
                   <Text

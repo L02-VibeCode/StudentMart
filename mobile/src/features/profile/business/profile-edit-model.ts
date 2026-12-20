@@ -19,7 +19,7 @@ export function createProfileEditModel(repository: ProfileEditRepository, auth: 
   const empty = (): State => ({
     status: "idle",
     original: null,
-    draft: { displayName: "", bio: "", declaredSchoolId: null, areaId: null },
+    draft: { displayName: "", bio: "", phoneNumber: "", address: "", declaredSchoolId: null, areaId: null },
     busy: false,
     message: "",
     catalogs: { schools: emptyCatalog(), areas: emptyCatalog() },

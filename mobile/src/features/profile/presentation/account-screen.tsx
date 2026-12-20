@@ -176,10 +176,16 @@ export function AccountScreen({
                   </View>
                 </View>
 
-                <Text style={styles.verificationNote}>
-                  Nhãn chỉ xác nhận quyền truy cập email trường tại thời điểm xác thực; không bảo
-                  đảm uy tín hoặc chất lượng hàng.
-                </Text>
+                {(!!account.phoneNumber?.trim() || !!account.address?.trim()) && (
+                  <View style={styles.contactInfo}>
+                    {!!account.phoneNumber?.trim() && (
+                      <Text style={styles.contactRow}>SĐT: {account.phoneNumber}</Text>
+                    )}
+                    {!!account.address?.trim() && (
+                      <Text style={styles.contactRow}>Địa chỉ: {account.address}</Text>
+                    )}
+                  </View>
+                )}
 
                 <AuthButton label="Chỉnh sửa hồ sơ" onPress={onEdit} />
               </View>
@@ -292,7 +298,8 @@ const styles = StyleSheet.create({
   badgeText: { fontSize: 12, fontWeight: "600" },
   location: { flexDirection: "row", alignItems: "center", gap: 4 },
   locationText: { color: colors.textSecondary, fontSize: 12.5 },
-  verificationNote: { color: colors.textMuted, fontSize: 11.5, lineHeight: 17 },
+  contactInfo: { gap: 4, paddingTop: 2 },
+  contactRow: { color: colors.textSecondary, fontSize: 13, lineHeight: 19 },
   section: { gap: 8 },
   sectionTitle: {
     fontSize: 13.5,

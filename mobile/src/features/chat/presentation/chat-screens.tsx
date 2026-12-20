@@ -404,12 +404,16 @@ export function ConversationScreen({ id, accountId, repository, onBack }: { id: 
           }
           renderItem={({ item }) => {
             const mine = item.senderId === accountId;
+            const senderLabel = mine ? "Bạn" : (detail?.peer ?? "Người dùng");
+            const timeLabel = formatInboxTime(item.createdAt);
             return (
               <View style={[chatStyles.bubbleWrap, mine ? chatStyles.bubbleMineWrap : chatStyles.bubblePeerWrap]}>
                 <View style={[chatStyles.bubble, mine ? chatStyles.bubbleMine : chatStyles.bubblePeer]}>
                   <Text selectable style={chatStyles.bubbleText}>{item.body}</Text>
                 </View>
-                <Text style={chatStyles.bubbleTime}>{formatInboxTime(item.createdAt)}</Text>
+                <Text style={chatStyles.bubbleTime}>
+                  {timeLabel ? `${senderLabel} · ${timeLabel}` : senderLabel}
+                </Text>
               </View>
             );
           }}
