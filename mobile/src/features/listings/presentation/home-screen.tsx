@@ -52,6 +52,7 @@ export function HomeScreen({
   model,
   onSearch,
   onListing,
+  onCategories,
   onCreate,
   onProfile,
   onChat,
@@ -59,11 +60,11 @@ export function HomeScreen({
   unreadNotifications = 0,
   unreadChatCount = 0,
   message = "",
-  showCategories = false,
 }: {
   model: HomeModel;
   onSearch(intent: HomeSearchIntent): void;
   onListing(id: string): void;
+  onCategories?: () => void;
   onCreate(): void;
   onProfile(): void;
   onChat?: () => void;
@@ -87,13 +88,9 @@ export function HomeScreen({
   const search = (category?: HomeCategory) =>
     onSearch({
       query: state.query.trim(),
-      type: state.type,
+      type: "ALL",
       ...(category ? { categoryId: category.id, categoryName: category.name } : {}),
     });
-
-  useEffect(() => {
-    if (showCategories) setAllCategories(true);
-  }, [showCategories]);
 
   const categories = allCategories ? state.categories : featuredCategories(state.categories);
 
@@ -117,7 +114,13 @@ export function HomeScreen({
           style={({ pressed }) => [styles.bell, pressed && styles.pressed]}
         >
           <HomeIcon name="bell" color={colors.textPrimary} size={20} />
-          {unreadNotifications > 0 && <View style={styles.bellDot} />}
+          {unreadNotifications > 0 && (
+            <View style={styles.bellBadge}>
+              <Text style={styles.bellBadgeText}>
+                {unreadNotifications > 9 ? "9+" : unreadNotifications}
+              </Text>
+            </View>
+          )}
         </Pressable>
       </View>
 
@@ -258,6 +261,7 @@ export function HomeScreen({
           ListHeaderComponent={header}
           refreshing={state.feedStatus === "loading" && state.items.length > 0}
           onRefresh={() => {
+            void model.loadCategories();
             void model.refresh();
           }}
           onEndReached={() => {
@@ -325,14 +329,18 @@ export function HomeScreen({
           }
         />
         <BottomNavigation
-          active={allCategories ? "categories" : "home"}
+          active="home"
           onHome={() => {
             setAllCategories(false);
             list.current?.scrollToOffset({ offset: 0, animated: true });
           }}
           onCategories={() => {
-            setAllCategories(true);
-            list.current?.scrollToOffset({ offset: 0, animated: true });
+            if (onCategories) {
+              onCategories();
+            } else {
+              setAllCategories(!allCategories);
+              list.current?.scrollToOffset({ offset: 0, animated: true });
+            }
           }}
           onCreate={onCreate}
           onChat={onChat}
@@ -378,16 +386,24 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  bellDot: {
+  bellBadge: {
     position: "absolute",
-    top: 8,
-    right: 9,
-    width: 8,
-    height: 8,
-    borderRadius: 4,
+    top: -3,
+    right: -3,
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
     backgroundColor: colors.primary,
     borderWidth: 1.5,
     borderColor: colors.surface,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 4,
+  },
+  bellBadgeText: {
+    color: colors.textOnPrimary,
+    fontSize: 9.5,
+    fontWeight: "700",
   },
   pressed: { opacity: 0.78 },
   search: {

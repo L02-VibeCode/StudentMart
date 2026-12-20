@@ -18,17 +18,34 @@ import { HomeIcon } from "../../listings/presentation/home-icon";
 export function AuthLayout({
   title,
   subtitle,
+  onBack,
+  backLabel = "Quay lại trang chủ",
   children,
 }: {
   title: string;
   subtitle: string;
+  onBack?: () => void;
+  backLabel?: string;
   children: ReactNode;
 }) {
   return (
-    <SafeAreaView style={styles.safe}>
+    <SafeAreaView style={styles.safe} edges={["top", "left", "right", "bottom"]}>
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : "height"}>
+        {onBack && (
+          <View style={styles.topBar}>
+            <Pressable
+              onPress={onBack}
+              accessibilityRole="button"
+              accessibilityLabel={backLabel}
+              hitSlop={8}
+              style={({ pressed }) => [styles.backBtn, pressed && styles.pressed]}
+            >
+              <Text style={styles.backArrow}>←</Text>
+            </Pressable>
+          </View>
+        )}
         <ScrollView
-          contentContainerStyle={styles.page}
+          contentContainerStyle={[styles.page, onBack && styles.pageWithTopBar]}
           keyboardShouldPersistTaps="handled"
           automaticallyAdjustKeyboardInsets
         >
@@ -51,10 +68,11 @@ export function AuthLayout({
 export function AuthField({
   label,
   error,
+  helper,
   password,
   multiline,
   ...props
-}: TextInputProps & { label: string; error?: string; password?: boolean }) {
+}: TextInputProps & { label: string; error?: string; helper?: string; password?: boolean }) {
   const [visible, setVisible] = useState(false);
   const [focused, setFocused] = useState(false);
 
@@ -98,11 +116,13 @@ export function AuthField({
           </Pressable>
         )}
       </View>
-      {!!error && (
+      {error ? (
         <Text style={styles.error} accessibilityLiveRegion="polite">
           {error}
         </Text>
-      )}
+      ) : helper ? (
+        <Text style={styles.helper}>{helper}</Text>
+      ) : null}
     </View>
   );
 }
@@ -157,11 +177,35 @@ export function AuthButton({
 export const styles = StyleSheet.create({
   flex: { flex: 1 },
   safe: { flex: 1, backgroundColor: colors.surface },
+  topBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 4,
+    width: "100%",
+    maxWidth: 492,
+    alignSelf: "center",
+  },
+  backBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  backArrow: { fontSize: 20, color: colors.textPrimary, fontWeight: "600" },
   page: {
     flexGrow: 1,
     paddingHorizontal: 24,
     paddingVertical: 32,
     alignItems: "center",
+  },
+  pageWithTopBar: {
+    paddingTop: 12,
   },
   content: { width: "100%", maxWidth: 460 },
   brand: {
@@ -227,6 +271,7 @@ export const styles = StyleSheet.create({
   },
   link: { color: colors.primary, fontSize: 14, fontWeight: "700" },
   error: { color: colors.danger, fontSize: 13, lineHeight: 19 },
+  helper: { color: colors.textMuted, fontSize: 12.5, lineHeight: 18 },
   errorPanel: {
     borderRadius: radius.md,
     padding: 13,
@@ -243,15 +288,18 @@ export const styles = StyleSheet.create({
   noticeText: { color: colors.success, lineHeight: 21, fontSize: 14, fontWeight: "500" },
   hint: { color: colors.textSecondary, fontSize: 13, lineHeight: 19 },
   button: {
-    minHeight: 50,
-    borderRadius: radius.md,
+    minHeight: 48,
+    width: "100%",
+    maxWidth: 320,
+    alignSelf: "center",
+    borderRadius: 14,
     backgroundColor: colors.primary,
     justifyContent: "center",
     alignItems: "center",
     flexDirection: "row",
-    gap: 10,
-    paddingHorizontal: 16,
-    paddingVertical: 13,
+    gap: 8,
+    paddingHorizontal: 20,
+    paddingVertical: 12,
   },
   buttonSecondary: {
     backgroundColor: colors.surface,

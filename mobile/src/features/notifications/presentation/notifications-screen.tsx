@@ -48,12 +48,20 @@ export function NotificationsScreen({
   const [tab, setTab] = useState<FilterTab>("ALL");
 
   useEffect(() => {
-    if (model.getSnapshot().status === "idle") void model.load();
+    if (model.getSnapshot().status === "idle") {
+      void model.load();
+    } else {
+      void model.refresh();
+    }
+    void model.loadUnreadCount();
   }, [model]);
 
   const visibleItems =
     tab === "ALL" ? state.items : state.items.filter(item => item.category === tab);
-  const unreadCount = visibleItems.filter(item => !item.read).length;
+  const unreadCount =
+    tab === "ALL"
+      ? Math.max(state.unreadTotal, visibleItems.filter(item => !item.read).length)
+      : Math.max(state.unreadByCategory[tab], visibleItems.filter(item => !item.read).length);
 
   async function open(item: AppNotification) {
     try {
@@ -135,8 +143,30 @@ export function NotificationsScreen({
         onEndReachedThreshold={0.35}
         ListHeaderComponent={
           visibleItems.length > 0 ? (
-            <View style={styles.subBar}>
-              <Text style={styles.unreadCount}>{unreadCount} chưa đọc</Text>
+            <View>
+              <View style={styles.subBar}>
+                <Text style={styles.unreadCount}>{unreadCount} chưa đọc</Text>
+                {unreadCount > 0 && (
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={state.markingAll}
+                    onPress={() => {
+                      void model.markAllRead(tab === "ALL" ? undefined : tab);
+                    }}
+                  >
+                    <Text style={[styles.markAllText, state.markingAll && styles.pressed]}>
+                      {state.markingAll ? "Đang cập nhật…" : "Đánh dấu tất cả đã đọc"}
+                    </Text>
+                  </Pressable>
+                )}
+              </View>
+              {!!state.markAllError && (
+                <View style={styles.refreshError}>
+                  <Text accessibilityRole="alert" style={styles.errorText}>
+                    {state.markAllError}
+                  </Text>
+                </View>
+              )}
             </View>
           ) : undefined
         }
@@ -367,6 +397,9 @@ const styles = StyleSheet.create({
   list: { flexGrow: 1, paddingBottom: 24 },
   emptyList: { flexGrow: 1, justifyContent: "center" },
   subBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
     paddingHorizontal: 16,
     paddingVertical: 10,
     backgroundColor: colors.surface,
@@ -374,6 +407,7 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.divider,
   },
   unreadCount: { fontSize: 12.5, color: colors.textSecondary },
+  markAllText: { fontSize: 12.5, fontWeight: "700", color: colors.primary },
   row: {
     backgroundColor: colors.surface,
     borderBottomWidth: StyleSheet.hairlineWidth,

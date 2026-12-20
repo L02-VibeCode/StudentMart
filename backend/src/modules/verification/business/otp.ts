@@ -11,7 +11,35 @@ export const OTP = {
 } as const;
 
 export function schoolDomain(email: string) {
-  return email.slice(email.lastIndexOf("@") + 1);
+  return email.slice(email.lastIndexOf("@") + 1).toLowerCase();
+}
+
+const PUBLIC_SUFFIXES = new Set([
+  "edu.vn",
+  "ac.vn",
+  "gov.vn",
+  "org.vn",
+  "com.vn",
+  "net.vn",
+  "vn",
+  "edu",
+  "com",
+  "org",
+  "net",
+]);
+
+/** Returns exact domain first, then parent domains (e.g. ["student.hcmut.edu.vn", "hcmut.edu.vn"]). */
+export function candidateSchoolDomains(email: string): string[] {
+  const full = schoolDomain(email);
+  if (!full || !full.includes(".")) return [];
+  const parts = full.split(".");
+  const candidates: string[] = [];
+  for (let i = 0; i < parts.length - 1; i++) {
+    const candidate = parts.slice(i).join(".");
+    if (PUBLIC_SUFFIXES.has(candidate)) break;
+    candidates.push(candidate);
+  }
+  return candidates;
 }
 
 export function maskedEmail(email: string) {

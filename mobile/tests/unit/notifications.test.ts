@@ -129,4 +129,38 @@ describe("notification state", () => {
     expect(model.getSnapshot().items).toEqual([]);
     expect(formatNotificationTime("2026-12-13T09:00:00.000Z", Date.parse("2026-12-13T09:00:45.000Z"))).toBe("Vừa xong");
   });
+
+  it("loads server unread counts and marks all notifications read only after server ACK", async () => {
+    const id1 = "10000000-0000-4000-8000-000000000011";
+    const id2 = "10000000-0000-4000-8000-000000000012";
+    const repository: NotificationsRepository = {
+      list: vi.fn().mockResolvedValue({
+        items: [item({ id: id1, category: "MESSAGE", read: false }), item({ id: id2, category: "LISTING", read: false })],
+        nextCursor: null,
+      }),
+      markRead: vi.fn(),
+      unreadCount: vi.fn()
+        .mockResolvedValueOnce({ total: 2, byCategory: { MESSAGE: 1, LISTING: 1, ACCOUNT: 0 } })
+        .mockResolvedValueOnce({ total: 1, byCategory: { MESSAGE: 0, LISTING: 1, ACCOUNT: 0 } }),
+      readAll: vi.fn()
+        .mockRejectedValueOnce(new AuthError("SERVICE_UNAVAILABLE", "Tạm gián đoạn."))
+        .mockResolvedValueOnce({ updated: 1 }),
+    };
+    const model = createNotificationsModel(repository);
+    await model.load();
+    await vi.waitFor(() => expect(model.getSnapshot().unreadTotal).toBe(2));
+
+    // Failed readAll must preserve unread items and expose safe error
+    expect(await model.markAllRead("MESSAGE")).toBe(false);
+    expect(model.getSnapshot().items[0].read).toBe(false);
+    expect(model.getSnapshot().markAllError).toBe("Tạm gián đoạn.");
+
+    // Successful readAll for MESSAGE marks only MESSAGE read and syncs unreadTotal
+    expect(await model.markAllRead("MESSAGE")).toBe(true);
+    expect(model.getSnapshot().items[0].read).toBe(true);
+    expect(model.getSnapshot().items[1].read).toBe(false);
+    await vi.waitFor(() => expect(model.getSnapshot().unreadTotal).toBe(1));
+    expect(repository.readAll).toHaveBeenLastCalledWith("MESSAGE");
+    model.dispose();
+  });
 });

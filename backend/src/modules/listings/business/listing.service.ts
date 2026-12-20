@@ -16,7 +16,24 @@ function canonical(v: unknown): string {
 }
 export class ListingService {
     constructor(private readonly source: DataSource, private readonly media: ListingMediaService, private readonly cursorSecret: string = randomBytes(32).toString("hex")) { }
-    async categories() { return this.source.getRepository(ListingCategory).find({ select: { id: true, code: true, name: true }, order: { name: "ASC", id: "ASC" } }); }
+    async categories() {
+        const rows = await this.source
+            .getRepository(ListingCategory)
+            .createQueryBuilder("c")
+            .leftJoin(Listing, "l", 'l."categoryId" = c.id AND l.status = :status', { status: "OPEN" })
+            .select("c.id", "id")
+            .addSelect("c.code", "code")
+            .addSelect("c.name", "name")
+            .groupBy("c.id")
+            .addGroupBy("c.code")
+            .addGroupBy("c.name")
+            .orderBy("COUNT(l.id)", "DESC")
+            .addOrderBy('MAX(l."createdAt")', "DESC", "NULLS LAST")
+            .addOrderBy("c.name", "ASC")
+            .addOrderBy("c.id", "ASC")
+            .getRawMany<{ id: string; code: string; name: string }>();
+        return rows.map(row => ({ id: row.id, code: row.code, name: row.name }));
+    }
     private async actor(m: EntityManager, id: string) { const a = await m.getRepository(Account).createQueryBuilder("a").addSelect("a.loginDisabledAt").where("a.id=:id", { id }).setLock("pessimistic_write").getOne(); if (!a)
         throw new AuthError(401, "UNAUTHENTICATED"); if (a.loginDisabledAt)
         throw new AuthError(403, "FORBIDDEN"); }
@@ -96,7 +113,11 @@ export class ListingService {
             .addSelect(`to_char(l."createdAt" AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`, "cursor_created_at");
         if (query.q) {
             const search = query.q.replace(/[\\%_]/g, "\\$&");
-            qb.andWhere("(l.title ILIKE :search OR l.description ILIKE :search)", { search: `%${search}%` });
+            const compact = query.q.replace(/\s+/g, "").replace(/[\\%_]/g, "\\$&");
+            qb.andWhere(
+                "(l.title ILIKE :search OR l.description ILIKE :search OR regexp_replace(l.title, '\\s+', '', 'g') ILIKE :compact OR regexp_replace(l.description, '\\s+', '', 'g') ILIKE :compact)",
+                { search: `%${search}%`, compact: `%${compact}%` },
+            );
         }
         if (query.type) qb.andWhere("l.type = :type", { type: query.type });
         if (query.categoryId) qb.andWhere("l.categoryId = :categoryId", { categoryId: query.categoryId });

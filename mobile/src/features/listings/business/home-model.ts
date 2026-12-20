@@ -1,5 +1,5 @@
 export type HomeListingType = "SELL" | "BUY" | "EXCHANGE";
-export type HomeSearchIntent={query:string;type:HomeListingType;categoryId?:string;categoryName?:string};
+export type HomeSearchIntent={query:string;type:HomeListingType|"ALL";categoryId?:string;categoryName?:string};
 export type HomeCategory = { id: string; code: string; name: string };
 /** Internal read-model port, pending the public #48 contract. Not an invented HTTP API. */
 export type PublicListingCard = {
@@ -13,9 +13,9 @@ export interface HomeRepository {
  feed(query: { type: HomeListingType; cursor: string | null }): Promise<HomeFeedPage>;
 }
 export class HomeUnavailableError extends Error {}
-export const featuredCategoryCodes = ["PHONES_TABLETS", "BOOKS", "HOME_APPLIANCES", "ROOM_FURNITURE", "CLOTHING_ACCESSORIES", "OTHER_STUDENT_GOODS"] as const;
-export function featuredCategories(categories: HomeCategory[]) {
- return featuredCategoryCodes.flatMap(code => categories.filter(category => category.code === code));
+export const featuredCategoryLimit = 6;
+export function featuredCategories(categories: HomeCategory[], limit = featuredCategoryLimit) {
+ return categories.slice(0, limit);
 }
 export function listingAmount(item: PublicListingCard) {
  const money = (value: number) => value.toLocaleString("vi-VN") + "đ";

@@ -1,6 +1,6 @@
 import type { ListingDraftBinding } from "../business/listing-draft-binding";
 import { ListingDraftBanner } from "./listing-draft-banner";
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import {
   Alert,
   BackHandler,
@@ -16,7 +16,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { colors, radius } from "../../../shared/presentation/theme/design-tokens";
 import { AuthButton, AuthField } from "../../auth/presentation/auth-components";
 import type { ListingEditModel } from "../business/listing-edit-model";
-import type { ListingCondition, ListingLookup } from "../business/listing-create";
+import type { ListingCondition, ListingDraft, ListingLookup } from "../business/listing-create";
 import type { ListingMediaModel } from "../business/listing-media-model";
 import { ListingMediaPicker } from "./listing-media-picker";
 import { CatalogSelector } from "./catalog-selector";
@@ -71,10 +71,16 @@ export function ListingEditScreen({
   const state = useSyncExternalStore(model.subscribe, model.getSnapshot);
   const draftState = useSyncExternalStore(draftBinding.subscribe, draftBinding.getSnapshot);
   const images = useSyncExternalStore(media.subscribe, media.getSnapshot);
+  const [touched, setTouched] = useState<Partial<Record<keyof ListingDraft, boolean>>>({});
+  const [submitted, setSubmitted] = useState(false);
   const d = state.draft;
   const errors = model.errors();
   const locked =
     draftBinding.blocked() || state.busy || state.uncertain || images.busy || !model.canEdit();
+  const touch = (field: keyof ListingDraft) =>
+    setTouched(prev => (prev[field] ? prev : { ...prev, [field]: true }));
+  const fieldError = (field: keyof ListingDraft) =>
+    submitted || touched[field] ? errors[field] : undefined;
 
   useEffect(() => {
     void model.open(id).then(() => model.loadCatalog());
@@ -142,6 +148,8 @@ export function ListingEditScreen({
           <ListingDraftBanner
             binding={draftBinding}
             onDiscard={() => {
+              setTouched({});
+              setSubmitted(false);
               void model.load(id).then(() => model.loadCatalog());
             }}
           />
@@ -171,9 +179,11 @@ export function ListingEditScreen({
           <AuthField
             label={d.type === "BUY" ? "Món đồ cần tìm" : "Tên sản phẩm hoặc món đồ"}
             value={d.title}
-            error={errors.title}
+            error={fieldError("title")}
+            helper="Từ 10 đến 120 ký tự"
             editable={!locked}
             onChangeText={value => model.set("title", value)}
+            onBlur={() => touch("title")}
             placeholder="Nhập tên sản phẩm"
           />
 
@@ -181,23 +191,15 @@ export function ListingEditScreen({
             label="Danh mục"
             items={state.categories}
             value={d.categoryId}
-            onSelect={cid => model.set("categoryId", cid)}
-            status={state.catalogStatus}
-            disabled={locked}
-            error={errors.categoryId}
-            onRetry={() => {
-              void model.loadCatalog();
+            onSelect={cid => {
+              touch("categoryId");
+              model.set("categoryId", cid);
             }}
-          />
-
-          <CatalogSelector
-            label="Khu vực"
-            items={state.areas}
-            value={d.areaId}
-            onSelect={aid => model.set("areaId", aid)}
+            onClose={() => touch("categoryId")}
             status={state.catalogStatus}
             disabled={locked}
-            error={errors.areaId}
+            error={fieldError("categoryId")}
+            helper="Chọn danh mục phù hợp với sản phẩm"
             onRetry={() => {
               void model.loadCatalog();
             }}
@@ -207,13 +209,68 @@ export function ListingEditScreen({
             <AuthField
               label={d.type === "SELL" ? "Giá bán" : "Ngân sách (không bắt buộc)"}
               value={d.amount}
-              error={errors.amount}
+              error={fieldError("amount")}
+              helper={
+                d.type === "BUY"
+                  ? "Để trống nếu chưa có ngân sách, hoặc nhập số nguyên VND"
+                  : "Số nguyên VND từ 0 đến 1.000.000.000"
+              }
               keyboardType="number-pad"
               editable={!locked}
               onChangeText={value => model.set("amount", value)}
+              onBlur={() => touch("amount")}
               placeholder={d.type === "BUY" ? "Để trống nếu chưa có ngân sách" : "Nhập giá bán"}
             />
           )}
+
+          <AuthField
+            label={d.type === "BUY" ? "Yêu cầu món cần tìm" : "Mô tả sản phẩm"}
+            value={d.description}
+            error={fieldError("description")}
+            helper="Từ 1 đến 5.000 ký tự"
+            multiline
+            editable={!locked}
+            onChangeText={value => model.set("description", value)}
+            onBlur={() => touch("description")}
+          />
+
+          {d.type === "EXCHANGE" && (
+            <AuthField
+              label="Món hoặc điều kiện mong muốn trao đổi"
+              value={d.exchangeWanted}
+              error={fieldError("exchangeWanted")}
+              helper="Tối đa 2.000 ký tự"
+              multiline
+              editable={!locked}
+              onChangeText={value => model.set("exchangeWanted", value)}
+              onBlur={() => touch("exchangeWanted")}
+            />
+          )}
+
+          <View style={styles.section}>
+            <Text style={styles.label}>Hình ảnh</Text>
+            <View pointerEvents={locked ? "none" : "auto"} style={locked ? { opacity: 0.6 } : undefined}>
+              <ListingMediaPicker model={media} />
+            </View>
+          </View>
+
+          <CatalogSelector
+            label="Khu vực"
+            items={state.areas}
+            value={d.areaId}
+            onSelect={aid => {
+              touch("areaId");
+              model.set("areaId", aid);
+            }}
+            onClose={() => touch("areaId")}
+            status={state.catalogStatus}
+            disabled={locked}
+            error={fieldError("areaId")}
+            helper="Chọn khu vực giao dịch thuận tiện"
+            onRetry={() => {
+              void model.loadCatalog();
+            }}
+          />
 
           {d.type !== "BUY" && (
             <View style={styles.section}>
@@ -230,33 +287,6 @@ export function ListingEditScreen({
               />
             </View>
           )}
-
-          <AuthField
-            label={d.type === "BUY" ? "Yêu cầu món cần tìm" : "Mô tả sản phẩm"}
-            value={d.description}
-            error={errors.description}
-            multiline
-            editable={!locked}
-            onChangeText={value => model.set("description", value)}
-          />
-
-          {d.type === "EXCHANGE" && (
-            <AuthField
-              label="Món hoặc điều kiện mong muốn trao đổi"
-              value={d.exchangeWanted}
-              error={errors.exchangeWanted}
-              multiline
-              editable={!locked}
-              onChangeText={value => model.set("exchangeWanted", value)}
-            />
-          )}
-
-          <View style={styles.section}>
-            <Text style={styles.label}>Hình ảnh</Text>
-            <View pointerEvents={locked ? "none" : "auto"} style={locked ? { opacity: 0.6 } : undefined}>
-              <ListingMediaPicker model={media} />
-            </View>
-          </View>
 
           {!!state.message && (
             <Text
@@ -297,6 +327,7 @@ export function ListingEditScreen({
                 (state.catalogStatus !== "ready" || !state.categories.length || !state.areas.length))
             }
             onPress={() => {
+              setSubmitted(true);
               void model.submit();
             }}
           />

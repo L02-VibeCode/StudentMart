@@ -19,7 +19,7 @@ export class AppModule {
       imports: connectDatabase
         ? [
             TypeOrmModule.forRoot({ ...databaseOptions(config), retryAttempts: 1 }),
-            AccountsModule,
+            AccountsModule.register(config),
             AuthModule.register(config),
             ListingsModule.register(config),
             ChatModule.register(config),

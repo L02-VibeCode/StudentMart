@@ -51,7 +51,7 @@ export function sendApiError(error: unknown, request: FastifyRequest, reply: Fas
       fields = {};
       for (const issue of error.issues) {
         const name = String(issue.path[0] ?? "body");
-        fields[["email", "password", "displayName", "bio", "declaredSchoolId", "areaId", "code", "name", "title", "description", "type", "categoryId", "mediaIds", "price", "budget", "condition", "exchangeWanted", "expectedVersion", "action", "cursor", "limit", "status", "listingId", "text", "seq", "before", "after", "challengeId", "targetType", "targetId", "reason", "accountId", "category", "unreadOnly", "notificationId"].includes(name) ? name : "body"] = "Thông tin chưa hợp lệ.";
+        fields[["email", "password", "displayName", "bio", "phoneNumber", "address", "declaredSchoolId", "areaId", "code", "name", "title", "description", "type", "categoryId", "mediaIds", "price", "budget", "condition", "exchangeWanted", "expectedVersion", "action", "cursor", "limit", "status", "listingId", "text", "seq", "before", "after", "challengeId", "targetType", "targetId", "reason", "accountId", "category", "unreadOnly", "notificationId"].includes(name) ? name : "body"] = "Thông tin chưa hợp lệ.";
       }
     } else if (error instanceof EmailAlreadyExistsError) {
       status = 409;

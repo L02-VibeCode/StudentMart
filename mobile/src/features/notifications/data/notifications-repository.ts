@@ -1,6 +1,6 @@
 import { AuthError } from "../../auth/business/auth";
 import type { AuthCoordinator } from "../../auth/business/auth-coordinator";
-import type { AppNotification, NotificationCategory, NotificationPage, NotificationsRepository } from "../business/notifications";
+import type { AppNotification, NotificationCategory, NotificationPage, NotificationsRepository, UnreadNotificationCounts } from "../business/notifications";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
@@ -53,9 +53,18 @@ function responseError(status: number, body: unknown): AuthError {
   return new AuthError("SERVICE_UNAVAILABLE", "Dịch vụ thông báo tạm thời chưa sẵn sàng. Vui lòng thử lại.");
 }
 
+export function parseUnreadCounts(value: unknown): UnreadNotificationCounts {
+  if (!isRecord(value) || typeof value.total !== "number" || !Number.isInteger(value.total) || value.total < 0
+    || !isRecord(value.byCategory)) invalid();
+  const c = value.byCategory;
+  if (typeof c.MESSAGE !== "number" || typeof c.LISTING !== "number" || typeof c.ACCOUNT !== "number"
+    || c.MESSAGE < 0 || c.LISTING < 0 || c.ACCOUNT < 0) invalid();
+  return { total: value.total, byCategory: { MESSAGE: c.MESSAGE, LISTING: c.LISTING, ACCOUNT: c.ACCOUNT } };
+}
+
 export function createNotificationsRepository(origin: string, auth: AuthCoordinator, request: typeof fetch = fetch): NotificationsRepository {
   const base = origin.replace(/\/+$/, "");
-  async function send(path: string, method: "GET" | "POST", token: string, signal: AbortSignal) {
+  async function send(path: string, method: "GET" | "POST", token: string, signal: AbortSignal, payload?: unknown) {
     const controller = new AbortController();
     const abort = () => controller.abort();
     if (signal.aborted) abort();
@@ -64,7 +73,12 @@ export function createNotificationsRepository(origin: string, auth: AuthCoordina
     try {
       const response = await request(`${base}/api/v1${path}`, {
         method, cache: "no-store", signal: controller.signal,
-        headers: { Accept: "application/json", Authorization: `Bearer ${token}` },
+        headers: {
+          Accept: "application/json",
+          Authorization: `Bearer ${token}`,
+          ...(payload !== undefined ? { "Content-Type": "application/json" } : {}),
+        },
+        ...(payload !== undefined ? { body: JSON.stringify(payload) } : {}),
       });
       const body: unknown = await response.json().catch(() => null);
       if (!response.ok) throw responseError(response.status, body);
@@ -85,12 +99,22 @@ export function createNotificationsRepository(origin: string, auth: AuthCoordina
       if (cursor) params.set("cursor", cursor);
       return auth.runPrivate(async (token, signal) => parseNotificationPage(await send(`/notifications?${params.toString()}`, "GET", token, signal)));
     },
+    unreadCount() {
+      return auth.runPrivate(async (token, signal) => parseUnreadCounts(await send("/notifications/unread-count", "GET", token, signal)));
+    },
     markRead(id) {
       if (!UUID.test(id)) return Promise.reject(new AuthError("INVALID_RESPONSE", "Liên kết thông báo không hợp lệ."));
       return auth.runPrivate(async (token, signal) => {
         const body = await send(`/notifications/${encodeURIComponent(id)}/read`, "POST", token, signal);
         if (!isRecord(body) || !("notification" in body)) invalid();
         return parseNotification(body.notification);
+      });
+    },
+    readAll(cat) {
+      return auth.runPrivate(async (token, signal) => {
+        const body = await send("/notifications/read-all", "POST", token, signal, cat ? { category: cat } : {});
+        if (!isRecord(body) || typeof body.updated !== "number" || body.updated < 0) invalid();
+        return { updated: body.updated };
       });
     },
   };

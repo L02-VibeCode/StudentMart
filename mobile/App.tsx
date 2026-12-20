@@ -1,4 +1,5 @@
 import { HomeScreen } from "./src/features/listings/presentation/home-screen";
+import { CategoriesScreen } from "./src/features/listings/presentation/categories-screen";
 import { SearchScreen } from "./src/features/listings/presentation/search-screen";
 import { FilterScreen } from "./src/features/listings/presentation/filter-screen";
 import { createSearchModel } from "./src/features/listings/business/search-model";
@@ -36,7 +37,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { ActivityIndicator, Alert, AppState, BackHandler } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { API_URL } from "./src/shared/config/env";
-import { createRegistrationApi } from "./src/features/auth/data/registration-api";
+import { createRegistrationApi, createRegistrationOtpApi } from "./src/features/auth/data/registration-api";
 import { RegisterScreen } from "./src/features/auth/presentation/register-screen";
 import { LoginScreen } from "./src/features/auth/presentation/login-screen";
 import { createAuthApi } from "./src/features/auth/data/auth-api";
@@ -64,7 +65,6 @@ import { createNotificationsRepository } from "./src/features/notifications/data
 import { createMockChatStore } from "./src/features/chat/data/mock-chat-store";
 import { ChatInboxScreen } from "./src/features/chat/presentation/chat-inbox-screen";
 import { ChatDetailScreen } from "./src/features/chat/presentation/chat-detail-screen";
-import { createMockNotificationsStore } from "./src/features/notifications/data/mock-notifications-store";
 import { createMockSafetyStore } from "./src/features/safety/data/mock-safety-store";
 import { ReportScreen, type ReportTarget } from "./src/features/safety/presentation/report-screen";
 import { UserProfileScreen, type PublicUserTarget } from "./src/features/safety/presentation/user-profile-screen";
@@ -76,6 +76,7 @@ const search = createSearchModel(createSearchRepository(API_URL));
 const detailRepository = createListingDetailRepository(API_URL);
 const detail = createListingDetailModel(detailRepository);
 const register = createRegistrationApi(API_URL);
+const registrationOtp = createRegistrationOtpApi(API_URL);
 const accountResources = createAccountLogoutResources();
 const auth = createAuthCoordinator(createAuthApi(API_URL), credentialStore, Date.now, accountResources);
 const notificationsRepository = createNotificationsRepository(API_URL, auth);
@@ -95,7 +96,6 @@ const listingCreateRepository = createListingCreateRepository(API_URL, auth);
 const chatHttp = featureHttp(API_URL, auth);
 const chat = createChatRepository(API_URL, auth);
 const chatStore = createMockChatStore();
-const notificationsStore = createMockNotificationsStore();
 const safetyStore = createMockSafetyStore();
 const navigation = createSessionNavigation(auth, {
   async list() { throw new AuthError("DOMAIN_UNAVAILABLE", "Danh sách tin đăng chưa sẵn sàng."); },
@@ -216,13 +216,63 @@ function initialsOf(name: string) {
 export default function App() {
   const state = useSyncExternalStore(auth.subscribe, auth.getSnapshot);
   const nav = useSyncExternalStore(navigation.subscribe, navigation.getSnapshot);
-  const conversations = useSyncExternalStore(chatStore.subscribe, chatStore.getSnapshot);
-  const notifications = useSyncExternalStore(notificationsStore.subscribe, notificationsStore.getSnapshot);
   const moderationState = useSyncExternalStore(moderation.subscribe, moderation.getSnapshot);
   const [overlay, setOverlay] = useState<UiOverlay>(null);
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
+  const [unreadChatCount, setUnreadChatCount] = useState(0);
 
-  const unreadChatCount = conversations.reduce((sum, c) => sum + c.unread, 0);
-  const unreadNotifications = notifications.filter(n => !n.read).length;
+  useEffect(() => {
+    if (state.status !== "authenticated" || !state.account) {
+      setUnreadChatCount(0);
+      return;
+    }
+    let cancelled = false;
+    const syncChatUnread = () => {
+      void chat
+        .inbox()
+        .then(page => {
+          if (!cancelled) {
+            setUnreadChatCount(page.items.reduce((sum, item) => sum + item.unread, 0));
+          }
+        })
+        .catch(() => {
+          /* Keep previous count on transient network error */
+        });
+    };
+    syncChatUnread();
+    const timer = setInterval(() => {
+      if (AppState.currentState === "active") syncChatUnread();
+    }, 8000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [state.status, state.account?.id, state.epoch, nav.route.name]);
+
+  useEffect(() => {
+    if (state.status !== "authenticated" || !state.account) {
+      setUnreadNotifications(0);
+      return;
+    }
+    const model = notificationsFor(state.account.id, state.epoch);
+    const sync = () => setUnreadNotifications(model.getSnapshot().unreadTotal);
+    const unsub = model.subscribe(sync);
+    void model.loadUnreadCount();
+    sync();
+    const timer = setInterval(() => {
+      if (AppState.currentState === "active") void model.loadUnreadCount();
+    }, 8000);
+    return () => {
+      unsub();
+      clearInterval(timer);
+    };
+  }, [state.status, state.account?.id, state.epoch, nav.route.name]);
+
+  useEffect(() => {
+    if (state.status === "authenticated" && moderation.getSnapshot().blocksStatus === "idle") {
+      void moderation.loadBlocks();
+    }
+  }, [state.status, state.account?.id, state.epoch]);
 
   useEffect(() => { void auth.restore(); }, []);
 
@@ -395,15 +445,52 @@ export default function App() {
     screen = <AuthRecoveryScreen state={state} auth={auth} onBrowse={goHome} />;
   } else if (nav.resuming) {
     screen = (
-      <AuthLayout title="Đang xác nhận quyền truy cập" subtitle="Kiểm tra lại phiên và ngữ cảnh trước khi tiếp tục.">
+      <AuthLayout title="Đang xác nhận quyền truy cập" subtitle="Kiểm tra lại phiên và ngữ cảnh trước khi tiếp tục." onBack={navigation.cancelLogin}>
         <ActivityIndicator />
-        <AuthButton variant="secondary" label="Hủy, quay lại" onPress={navigation.cancelLogin} />
       </AuthLayout>
     );
   } else if (route.name === "inbox" && state.status === "authenticated" && state.account) {
-    screen = <InboxScreen key={`${state.account.id}:${state.epoch}`} repository={chat} onOpen={navigation.conversation} onBack={navigation.browse} />;
+    screen = (
+      <InboxScreen
+        key={`${state.account.id}:${state.epoch}`}
+        repository={chat}
+        onOpen={navigation.conversation}
+        onBack={navigation.browse}
+        onHome={goHome}
+        onCategories={goCategories}
+        onCreate={goCreate}
+        onProfile={goProfile}
+        unreadChatCount={unreadChatCount}
+      />
+    );
   } else if (route.name === "conversation" && state.status === "authenticated" && state.account) {
-    screen = <ConversationScreen key={`${state.account.id}:${state.epoch}:${route.conversationId}`} id={route.conversationId} accountId={state.account.id} repository={chat} onBack={navigation.inbox} />;
+    screen = (
+      <ConversationScreen
+        key={`${state.account.id}:${state.epoch}:${route.conversationId}`}
+        id={route.conversationId}
+        accountId={state.account.id}
+        repository={chat}
+        onBack={navigation.inbox}
+        blockedPeerIds={moderationState.blocks.map(b => b.account.id)}
+        onOpenPeer={peer => {
+          if (peer.id === state.account?.id) {
+            goProfile();
+            return;
+          }
+          setOverlay({
+            name: "user-profile",
+            user: {
+              id: peer.id,
+              name: peer.displayName,
+              initials: initialsOf(peer.displayName),
+              school: peer.schoolName ?? "Chưa xác thực trường",
+              area: "TP.HCM",
+              verified: peer.schoolVerified,
+            },
+          });
+        }}
+      />
+    );
   } else if (route.name === "profile" && state.status === "authenticated" && state.account) {
     screen = (
       <AccountScreen
@@ -445,9 +532,8 @@ export default function App() {
     );
   } else if (route.name === "listing-media" && state.status === "authenticated") {
     screen = (
-      <AuthLayout title="Chuẩn bị ảnh tin đăng" subtitle="Ảnh tải lên được giữ tối đa 24 giờ khi chưa gắn tin.">
+      <AuthLayout title="Chuẩn bị ảnh tin đăng" subtitle="Ảnh tải lên được giữ tối đa 24 giờ khi chưa gắn tin." onBack={goProfile}>
         <ListingMediaPicker model={listingMedia} />
-        <AuthButton label="Quay về hồ sơ" onPress={goProfile} />
       </AuthLayout>
     );
   } else if (route.name === "profile-edit" && state.status === "authenticated") {
@@ -486,7 +572,11 @@ export default function App() {
         media={listingMedia}
         draftBinding={createDraft}
         onBack={goHome}
-        onCreated={navigation.ownListing}
+        onCreated={id => {
+          void home.loadCategories();
+          void home.refresh();
+          navigation.ownListing(id);
+        }}
       />
     );
   } else if (route.name === "own-listing" && state.status === "authenticated") {
@@ -505,6 +595,18 @@ export default function App() {
         model={myListings}
         onOpen={navigation.ownListing}
         onEdit={navigation.editListing}
+        onCloseListing={async id => {
+          const m = manageFor(id);
+          await m.load(id);
+          await m.act("CLOSE");
+          await myListings.load();
+        }}
+        onRemoveListing={async id => {
+          const m = manageFor(id);
+          await m.load(id);
+          await m.act("REMOVE");
+          await myListings.load();
+        }}
         onCreate={goCreate}
         onBack={goHome}
         onCategories={goCategories}
@@ -531,8 +633,10 @@ export default function App() {
     screen = (
       <RegisterScreen
         register={register}
+        otpApi={registrationOtp}
         onRegistered={email => navigation.login(email, true)}
         onLogin={() => navigation.login()}
+        onBack={() => { void cancelLogin(); }}
       />
     );
   } else if (route.name === "login") {
@@ -601,29 +705,57 @@ export default function App() {
             },
           });
         }}
-        onOpenSeller={listing =>
+        onOpenSeller={listing => {
+          if (state.status === "authenticated" && state.account?.id === listing.owner.id) {
+            goProfile();
+            return;
+          }
           setOverlay({
             name: "user-profile",
             user: {
               id: listing.owner.id,
               name: listing.owner.displayName,
               initials: initialsOf(listing.owner.displayName),
-              school: "ĐH Quốc gia TP.HCM",
+              school: "Thành viên StudentMart",
               area: listing.area.name,
-              verified: true,
+              verified: false,
             },
-          })
-        }
+          });
+        }}
         message={nav.message}
+      />
+    );
+  } else if (route.name === "browse" && route.categories) {
+    screen = (
+      <CategoriesScreen
+        searchModel={search}
+        onBrowseFiltered={filters => {
+          navigation.openHomeSearch({
+            query: "",
+            type: filters.type,
+            ...(filters.categoryId ? { categoryId: filters.categoryId } : {}),
+          });
+          search.applyFilters(filters);
+        }}
+        onOpenAdvancedFilter={() => {
+          navigation.openHomeSearch({ query: "", type: "ALL" });
+          navigation.openFilters();
+        }}
+        onHome={goHome}
+        onCategories={goCategories}
+        onCreate={goCreate}
+        onChat={goChat}
+        onProfile={goProfile}
+        unreadChatCount={unreadChatCount}
       />
     );
   } else {
     screen = (
       <HomeScreen
         model={home}
-        showCategories={route.name === "browse" && route.categories}
         onSearch={openSearch}
         onListing={navigation.openListing}
+        onCategories={goCategories}
         onCreate={goCreate}
         onChat={goChat}
         onProfile={goProfile}

@@ -45,7 +45,7 @@ export function ProfileEditScreen({
 }: Props) {
   const state = useSyncExternalStore(model.subscribe, model.getSnapshot);
   const image = useSyncExternalStore(avatar.subscribe, avatar.getSnapshot);
-  const [openCatalog, setOpenCatalog] = useState<"schools" | "areas" | null>(null);
+  const [openCatalog, setOpenCatalog] = useState<"areas" | null>(null);
 
   function leaveTo(destination: () => void) {
     if (state.busy || image.busy) return;
@@ -77,7 +77,7 @@ export function ProfileEditScreen({
   const errors = model.errors();
   const saving = state.busy || image.busy;
 
-  function toggleCatalog(kind: "schools" | "areas") {
+  function toggleCatalog(kind: "areas") {
     if (openCatalog === kind) {
       setOpenCatalog(null);
       return;
@@ -219,6 +219,25 @@ export function ProfileEditScreen({
                     onChangeText={value => model.change("displayName", value)}
                   />
                   <AuthField
+                    label="Số điện thoại"
+                    placeholder="Nhập số điện thoại liên hệ"
+                    value={state.draft.phoneNumber}
+                    error={errors.phoneNumber}
+                    keyboardType="phone-pad"
+                    editable={!state.busy}
+                    returnKeyType="next"
+                    onChangeText={value => model.change("phoneNumber", value)}
+                  />
+                  <AuthField
+                    label="Địa chỉ nơi ở"
+                    placeholder="Ví dụ: KTX Khu A, phòng B204 hoặc địa chỉ trọ"
+                    value={state.draft.address}
+                    error={errors.address}
+                    editable={!state.busy}
+                    returnKeyType="next"
+                    onChangeText={value => model.change("address", value)}
+                  />
+                  <AuthField
                     label="Giới thiệu"
                     placeholder="Viết vài dòng ngắn giới thiệu về bạn..."
                     value={state.draft.bio}
@@ -232,12 +251,6 @@ export function ProfileEditScreen({
 
                 {(
                   [
-                    [
-                      "schools",
-                      "declaredSchoolId",
-                      "Trường (tự khai)",
-                      "Thông tin tự khai, không phải thông tin đã xác thực.",
-                    ],
                     [
                       "areas",
                       "areaId",
@@ -253,9 +266,7 @@ export function ProfileEditScreen({
                     selected === null
                       ? "Chưa chọn"
                       : catalog.items.find(item => item.id === selected)?.name ??
-                        (field === "declaredSchoolId"
-                          ? state.original?.declaredSchool?.name
-                          : state.original?.area?.name) ??
+                        state.original?.area?.name ??
                         "Chưa chọn";
                   return (
                     <View key={field} style={styles.formCard}>
@@ -303,9 +314,7 @@ export function ProfileEditScreen({
                           )}
                           {catalog.status === "ready" && catalog.items.length === 0 && (
                             <Text style={styles.emptyCatalog}>
-                              {list === "schools"
-                                ? "Danh mục trường hiện chưa có dữ liệu."
-                                : "Danh mục khu vực hiện chưa có dữ liệu."}
+                              Danh mục khu vực hiện chưa có dữ liệu.
                             </Text>
                           )}
                           {catalog.items.map((item, index) => {
@@ -356,13 +365,6 @@ export function ProfileEditScreen({
                     </View>
                   );
                 })}
-
-                <View style={styles.privacyCard}>
-                  <HomeIcon name="alert" color={colors.primary} size={17} />
-                  <Text style={styles.privacyText}>
-                    Không công khai email trường, số điện thoại hay địa chỉ riêng của bạn.
-                  </Text>
-                </View>
 
                 {!!state.message && (
                   <Text

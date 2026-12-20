@@ -25,6 +25,7 @@ type ConversationRow = {
   counterpartId: string;
   counterpartName: string;
   counterpartAvatarUrl: string | null;
+  counterpartSchoolName: string | null;
   lastMessageSeq: number | null;
   lastMessageSenderId: string | null;
   lastMessageText: string | null;
@@ -38,11 +39,14 @@ SELECT c.id, c."lastSeq", c."createdAt", c."updatedAt",
   l.id AS "listingId", l.type AS "listingType", l.title AS "listingTitle", l.status AS "listingStatus",
   media.url AS "thumbnailUrl",
   other.id AS "counterpartId", other.display_name AS "counterpartName", other.avatar_url AS "counterpartAvatarUrl",
+  verified_school.name AS "counterpartSchoolName",
   msg.seq AS "lastMessageSeq", msg."senderId" AS "lastMessageSenderId", msg.text AS "lastMessageText", msg."createdAt" AS "lastMessageCreatedAt"
 FROM "ConversationParticipant" p
 JOIN "Conversation" c ON c.id = p."conversationId"
 JOIN "Listing" l ON l.id = c."listingId"
 JOIN "Account" other ON other.id = CASE WHEN p.role = 'OWNER' THEN c."initiatorId" ELSE c."ownerId" END
+LEFT JOIN "SchoolEmailVerification" sev ON sev."accountId" = other.id AND sev."verifiedAt" IS NOT NULL
+LEFT JOIN "School" verified_school ON verified_school.id = sev."schoolId"
 LEFT JOIN "ListingImage" image ON image."listingId" = l.id AND image.position = 0
 LEFT JOIN "ListingMedia" media ON media.id = image."mediaId"
 LEFT JOIN "ChatMessage" msg ON msg."conversationId" = c.id AND msg.seq = c."lastSeq"
@@ -73,7 +77,13 @@ export class ChatService {
     return {
       id: row.id,
       listing: { id: row.listingId, type: row.listingType, title: row.listingTitle, status: row.listingStatus, thumbnailUrl: row.thumbnailUrl ?? null },
-      counterpart: { id: row.counterpartId, displayName: row.counterpartName, avatarUrl: row.counterpartAvatarUrl },
+      counterpart: {
+        id: row.counterpartId,
+        displayName: row.counterpartName,
+        avatarUrl: row.counterpartAvatarUrl,
+        schoolVerified: !!row.counterpartSchoolName,
+        schoolName: row.counterpartSchoolName ?? null,
+      },
       myRole: row.role,
       lastMessage: row.lastMessageSeq === null ? null : {
         seq: row.lastMessageSeq,

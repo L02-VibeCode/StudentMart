@@ -811,6 +811,11 @@ components:
           format: uri
           pattern: ^https://
           nullable: true
+        schoolVerified:
+          type: boolean
+        schoolName:
+          type: string
+          nullable: true
     ChatConversation:
       type: object
       additionalProperties: false

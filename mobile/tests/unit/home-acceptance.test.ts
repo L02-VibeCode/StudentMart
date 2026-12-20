@@ -61,15 +61,15 @@ it("preserves loaded cards on paging failure and permits an explicit retry", asy
   model.dispose();
 });
 
-it("offers six existing catalog shortcuts without replacing or regrouping all sixteen categories", () => {
-  const codes = ["PHONES_TABLETS", "BOOKS", "HOME_APPLIANCES", "ROOM_FURNITURE", "CLOTHING_ACCESSORIES", "OTHER_STUDENT_GOODS",
-    "KITCHENWARE", "LAPTOPS_COMPUTERS", "ELECTRONIC_COMPONENTS", "TECH_ACCESSORIES", "TEXTBOOKS_MATERIALS",
-    "STATIONERY_STUDY_TOOLS", "BAGS_BACKPACKS", "SPORTS_EQUIPMENT", "MUSICAL_INSTRUMENTS", "BICYCLES_ACCESSORIES"];
+it("offers six top backend-ordered catalog shortcuts without replacing or regrouping all sixteen categories", () => {
+  const codes = ["BICYCLES_ACCESSORIES", "MUSICAL_INSTRUMENTS", "BOOKS", "HOME_APPLIANCES", "ROOM_FURNITURE", "CLOTHING_ACCESSORIES",
+    "OTHER_STUDENT_GOODS", "KITCHENWARE", "LAPTOPS_COMPUTERS", "ELECTRONIC_COMPONENTS", "TECH_ACCESSORIES", "TEXTBOOKS_MATERIALS",
+    "STATIONERY_STUDY_TOOLS", "BAGS_BACKPACKS", "SPORTS_EQUIPMENT", "PHONES_TABLETS"];
   const categories = codes.map((code, index) => ({ id: "category-" + index, code, name: code }));
   const before = JSON.stringify(categories);
   expect(featuredCategories(categories).map(category => category.id)).toEqual(categories.slice(0, 6).map(category => category.id));
   expect(JSON.stringify(categories)).toBe(before); expect(categories).toHaveLength(16);
-  expect(featuredCategories(categories.filter(category => category.code !== "BOOKS"))).toHaveLength(5);
+  expect(featuredCategories(categories.slice(0, 4))).toHaveLength(4);
 });
 
 it("renders missing BUY budget and EXCHANGE intent without inventing a zero price", () => {

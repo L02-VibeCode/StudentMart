@@ -4,7 +4,7 @@ import { Account } from "./account.entity";
 import { School, Area } from "./catalog.entity";
 import { SchoolEmailDomain, SchoolEmailVerification } from "../../verification/business/school-email.entity";
 import { privateAccountDto, withPrivateProfile } from "./account-projection";
-export type UpdateProfileInput = { displayName?: string; bio?: string | null; declaredSchoolId?: string | null; areaId?: string | null };
+export type UpdateProfileInput = { displayName?: string; bio?: string | null; phoneNumber?: string | null; address?: string | null; declaredSchoolId?: string | null; areaId?: string | null };
 export type SchoolCatalogInput = Pick<School, "code" | "name">;
 export type SchoolCatalogUpdate = Partial<SchoolCatalogInput>;
 import { AuthError } from "../../auth/business/auth-errors";

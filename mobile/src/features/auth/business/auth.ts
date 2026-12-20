@@ -2,6 +2,7 @@ export type Lookup = { id: string; name: string };
 export type PrivateAccount = {
   id: string; email: string; displayName: string; role: "MEMBER" | "ADMIN";
   avatarUrl: string | null; declaredSchool: Lookup | null; area: Lookup | null; bio: string | null;
+  phoneNumber?: string | null; address?: string | null;
   schoolVerification: { status: "UNVERIFIED"; school: null; verifiedAt: null }
     | { status: "VERIFIED"; school: Lookup; verifiedAt: string };
   createdAt: string; updatedAt: string;
@@ -34,6 +35,8 @@ export function parseAccount(value: unknown): PrivateAccount {
     || !["MEMBER", "ADMIN"].includes(String(value.role)) || !isDate(value.createdAt) || !isDate(value.updatedAt)
     || !(value.avatarUrl === null || typeof value.avatarUrl === "string")
     || !(value.bio === null || typeof value.bio === "string")
+    || !(value.phoneNumber === undefined || value.phoneNumber === null || typeof value.phoneNumber === "string")
+    || !(value.address === undefined || value.address === null || typeof value.address === "string")
     || !(value.declaredSchool === null || isLookup(value.declaredSchool)) || !(value.area === null || isLookup(value.area))) invalid();
   const verification = value.schoolVerification;
   if (!isRecord(verification)) invalid();
@@ -47,6 +50,8 @@ export function parseAccount(value: unknown): PrivateAccount {
   return {
     id: value.id, email: value.email, displayName: value.displayName, role: value.role as PrivateAccount["role"],
     avatarUrl: value.avatarUrl as string | null, bio: value.bio as string | null,
+    ...(value.phoneNumber !== undefined ? { phoneNumber: value.phoneNumber as string | null } : {}),
+    ...(value.address !== undefined ? { address: value.address as string | null } : {}),
     declaredSchool: lookup(value.declaredSchool), area: lookup(value.area), schoolVerification,
     createdAt: value.createdAt, updatedAt: value.updatedAt,
   };

@@ -22,6 +22,7 @@ export function privateAccountDto(account: Account) {
     id: account.id, email: account.email, displayName: account.displayName, role: account.role,
     avatarUrl: account.avatarUrl ?? null, declaredSchool: account.declaredSchool ? { id: account.declaredSchool.id, name: account.declaredSchool.name } : null,
     area: account.area ? { id: account.area.id, name: account.area.name } : null, bio: account.bio ?? null,
+    phoneNumber: account.phoneNumber ?? null, address: account.address ?? null,
     schoolVerification: verificationDto(account.verification),
     createdAt: account.createdAt.toISOString(), updatedAt: account.updatedAt.toISOString(),
   };

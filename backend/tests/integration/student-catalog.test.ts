@@ -49,6 +49,11 @@ it("serves real Vietnamese catalogs to guests and accepts their IDs for a persis
     const created = await app.inject({ method: "POST", url: "/api/v1/listings", headers: { ...headers, "idempotency-key": randomUUID() }, payload: { type: "BUY", title: "Cần tìm giáo trình cho học kỳ", description: "Test fixture using real catalog IDs", categoryId: category!.id, areaId: area!.id, budget: null, mediaIds: [] } });
     expect(created.statusCode).toBe(201);
     expect(created.json().listing).toMatchObject({ category: { id: category!.id, name: category!.name }, area: { id: area!.id, name: area!.name }, budget: null });
+    const orderedAfterCreate = await app.inject({ method: "GET", url: "/api/v1/catalog/listing-categories" });
+    expect(orderedAfterCreate.statusCode).toBe(200);
+    const rankedCategories = orderedAfterCreate.json().items as { id: string; code: string; name: string }[];
+    expect(rankedCategories.length).toBe(categories.length);
+    expect(rankedCategories.slice(0, 6).some(item => item.id === category!.id)).toBe(true);
     const reopened = await app.inject({ method: "GET", url: `/api/v1/me/listings/${created.json().listing.id}`, headers });
     expect(reopened.statusCode).toBe(200);
     const profile = await app.inject({ method: "PATCH", url: "/api/v1/accounts/me", headers, payload: { areaId: area!.id } });
