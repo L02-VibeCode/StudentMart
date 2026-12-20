@@ -19,5 +19,10 @@ export const registerPushTokenSchema = z.strictObject({
 export const unregisterPushTokenSchema = z.strictObject({
   token: z.string().trim().min(10).max(255),
 });
+export const updatePreferencesSchema = z.strictObject({
+  messages: z.boolean().optional(),
+  listings: z.boolean().optional(),
+  account: z.boolean().optional(),
+}).refine(v => Object.keys(v).length > 0);
 
 export type NotificationQuery = z.output<typeof notificationQuerySchema>;

@@ -3,6 +3,7 @@ import type { DataSource } from "typeorm";
 import { AuthError } from "../../auth/business/auth-errors";
 import type { NotificationQuery } from "../presentation/notification-validation";
 import { DevicePushToken, type PushPlatform } from "./device-push-token.entity";
+import { NotificationPreference } from "./notification-preference.entity";
 import type { NotificationCategory, NotificationType } from "./notification.entity";
 
 const VISIBLE = `n."recipientId" = $1 AND (
@@ -154,5 +155,37 @@ export class NotificationService {
   async unregisterPushToken(actorId: string, token: string) {
     await this.source.getRepository(DevicePushToken).delete({ accountId: actorId, token });
     return { unregistered: true };
+  }
+
+  async getPreferences(actorId: string) {
+    const row = await this.source.getRepository(NotificationPreference).findOneBy({ accountId: actorId });
+    return {
+      preferences: {
+        messages: row?.messages ?? true,
+        listings: row?.listings ?? true,
+        account: row?.accountUpdates ?? true,
+      },
+    };
+  }
+
+  async updatePreferences(
+    actorId: string,
+    patch: { messages?: boolean; listings?: boolean; account?: boolean },
+  ) {
+    const existing = await this.source.getRepository(NotificationPreference).findOneBy({ accountId: actorId });
+    const next = {
+      accountId: actorId,
+      messages: patch.messages ?? existing?.messages ?? true,
+      listings: patch.listings ?? existing?.listings ?? true,
+      accountUpdates: patch.account ?? existing?.accountUpdates ?? true,
+    };
+    await this.source.getRepository(NotificationPreference).save(next);
+    return {
+      preferences: {
+        messages: next.messages,
+        listings: next.listings,
+        account: next.accountUpdates,
+      },
+    };
   }
 }

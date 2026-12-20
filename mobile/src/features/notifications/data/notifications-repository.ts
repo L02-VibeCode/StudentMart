@@ -1,6 +1,13 @@
 import { AuthError } from "../../auth/business/auth";
 import type { AuthCoordinator } from "../../auth/business/auth-coordinator";
-import type { AppNotification, NotificationCategory, NotificationPage, NotificationsRepository, UnreadNotificationCounts } from "../business/notifications";
+import type {
+  AppNotification,
+  NotificationCategory,
+  NotificationPage,
+  NotificationPreferences,
+  NotificationsRepository,
+  UnreadNotificationCounts,
+} from "../business/notifications";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
@@ -64,9 +71,18 @@ export function parseUnreadCounts(value: unknown): UnreadNotificationCounts {
   return { total: value.total, byCategory: { MESSAGE: c.MESSAGE, LISTING: c.LISTING, ACCOUNT: c.ACCOUNT } };
 }
 
+export function parseNotificationPreferences(value: unknown): NotificationPreferences {
+  const source = isRecord(value) && isRecord(value.preferences) ? value.preferences : value;
+  if (!isRecord(source)
+    || typeof source.messages !== "boolean"
+    || typeof source.listings !== "boolean"
+    || typeof source.account !== "boolean") invalid();
+  return { messages: source.messages, listings: source.listings, account: source.account };
+}
+
 export function createNotificationsRepository(origin: string, auth: AuthCoordinator, request: typeof fetch = fetch): NotificationsRepository {
   const base = origin.replace(/\/+$/, "");
-  async function send(path: string, method: "GET" | "POST" | "DELETE", token: string, signal: AbortSignal, payload?: unknown) {
+  async function send(path: string, method: "GET" | "POST" | "PATCH" | "DELETE", token: string, signal: AbortSignal, payload?: unknown) {
     const controller = new AbortController();
     const abort = () => controller.abort();
     if (signal.aborted) abort();
@@ -118,6 +134,14 @@ export function createNotificationsRepository(origin: string, auth: AuthCoordina
         if (!isRecord(body) || typeof body.updated !== "number" || body.updated < 0) invalid();
         return { updated: body.updated };
       });
+    },
+    getPreferences() {
+      return auth.runPrivate(async (token, signal) =>
+        parseNotificationPreferences(await send("/notifications/preferences", "GET", token, signal)));
+    },
+    updatePreferences(patch) {
+      return auth.runPrivate(async (token, signal) =>
+        parseNotificationPreferences(await send("/notifications/preferences", "PATCH", token, signal, patch)));
     },
     registerPushToken(pushToken, platform) {
       return auth.runPrivate(async (token, signal) => {
