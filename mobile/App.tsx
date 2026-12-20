@@ -54,6 +54,10 @@ import { AuthError, type LoginInput } from "./src/features/auth/business/auth";
 import { createAccountLogoutResources } from "./src/features/auth/business/account-logout-resources";
 import { createProfileRepository } from "./src/features/profile/data/profile-repository";
 import { createProfileModel } from "./src/features/profile/business/profile-model";
+import { createSchoolVerificationModel } from "./src/features/profile/business/school-verification";
+import { createSchoolVerificationRepository } from "./src/features/profile/data/school-verification-repository";
+import { createModerationModel } from "./src/features/moderation/business/moderation";
+import { createModerationRepository } from "./src/features/moderation/data/moderation-repository";
 import { NotificationsScreen } from "./src/features/notifications/presentation/notifications-screen";
 import { createNotificationsModel } from "./src/features/notifications/business/notifications";
 import { createNotificationsRepository } from "./src/features/notifications/data/notifications-repository";
@@ -150,9 +154,20 @@ function editFor(id: string) {
 }
 
 const profile = createProfileModel(createProfileRepository(auth), auth);
+const schoolVerification = createSchoolVerificationModel(
+  createSchoolVerificationRepository(API_URL, auth),
+  auth,
+  () => {
+    void auth.restore({ force: true });
+    void profile.load();
+  },
+);
+const moderation = createModerationModel(createModerationRepository(API_URL, auth), auth);
 accountResources.register({
   async clearPrivate(accountId) {
     disposeNotificationModels(accountId);
+    schoolVerification.reset();
+    moderation.reset();
     profile.reset();
     profileEdit.reset();
     avatar.reset();
@@ -189,7 +204,7 @@ type UiOverlay =
   | { name: "chat-inbox" }
   | { name: "chat-detail"; conversationId: string }
   | { name: "notifications" }
-  | { name: "report"; target?: ReportTarget }
+  | { name: "report"; target: ReportTarget }
   | { name: "user-profile"; user: PublicUserTarget; fromConversationId?: string }
   | { name: "blocked-users" }
   | { name: "notification-settings" };
@@ -203,7 +218,7 @@ export default function App() {
   const nav = useSyncExternalStore(navigation.subscribe, navigation.getSnapshot);
   const conversations = useSyncExternalStore(chatStore.subscribe, chatStore.getSnapshot);
   const notifications = useSyncExternalStore(notificationsStore.subscribe, notificationsStore.getSnapshot);
-  const safety = useSyncExternalStore(safetyStore.subscribe, safetyStore.getSnapshot);
+  const moderationState = useSyncExternalStore(moderation.subscribe, moderation.getSnapshot);
   const [overlay, setOverlay] = useState<UiOverlay>(null);
 
   const unreadChatCount = conversations.reduce((sum, c) => sum + c.unread, 0);
@@ -294,6 +309,7 @@ export default function App() {
   } else if (overlay?.name === "report") {
     screen = (
       <ReportScreen
+        model={moderation}
         initialTarget={overlay.target}
         onBack={() => setOverlay(null)}
         onHome={goHome}
@@ -308,7 +324,7 @@ export default function App() {
     screen = (
       <UserProfileScreen
         user={overlay.user}
-        safetyStore={safetyStore}
+        moderation={moderation}
         onBack={() => {
           if (overlay.fromConversationId) {
             setOverlay({ name: "chat-detail", conversationId: overlay.fromConversationId });
@@ -317,28 +333,30 @@ export default function App() {
           }
         }}
         onChatWithUser={() => {
-          const convId =
-            overlay.fromConversationId ??
-            chatStore.openForListing({
-              listingId: `direct-${overlay.user.id}`,
-              listingTitle: "Trao đổi trực tiếp",
-              listingPrice: "Thỏa thuận",
-              peerId: overlay.user.id,
-              peerName: overlay.user.name,
-              peerArea: overlay.user.area,
-            });
-          setOverlay({ name: "chat-detail", conversationId: convId });
+          if (overlay.fromConversationId) {
+            setOverlay({ name: "chat-detail", conversationId: overlay.fromConversationId });
+          } else {
+            goChat();
+          }
         }}
-        onReportUser={() =>
+        onReportUser={() => {
+          if (state.status !== "authenticated") {
+            setOverlay(null);
+            navigation.login();
+            return;
+          }
           setOverlay({
             name: "report",
             target: {
-              kind: "account",
+              targetType: "ACCOUNT",
+              targetId: overlay.user.id,
+              accountId: overlay.user.id,
+              accountName: overlay.user.name,
               title: overlay.user.name,
               meta: `Tài khoản · ${overlay.user.school}`,
             },
-          })
-        }
+          });
+        }}
         onHome={goHome}
         onCategories={goCategories}
         onCreate={goCreate}
@@ -350,7 +368,7 @@ export default function App() {
   } else if (overlay?.name === "blocked-users") {
     screen = (
       <BlockedUsersScreen
-        store={safetyStore}
+        model={moderation}
         onBack={() => setOverlay(null)}
         onHome={goHome}
         onCategories={goCategories}
@@ -402,8 +420,7 @@ export default function App() {
         onNotificationSettings={() => setOverlay({ name: "notification-settings" })}
         onBlockedUsers={() => setOverlay({ name: "blocked-users" })}
         unreadChatCount={unreadChatCount}
-        blockedCount={safety.blocked.length}
-        demoVerified={safety.demoVerified}
+        blockedCount={moderationState.blocks.length}
         onEndSession={async () => {
           setOverlay(null);
           navigation.resetForLogout();
@@ -451,8 +468,8 @@ export default function App() {
   } else if (route.name === "profile-verification" && state.status === "authenticated" && state.account) {
     screen = (
       <SchoolVerificationScreen
-        verified={state.account.schoolVerification.status === "VERIFIED" || safety.demoVerified}
-        onVerifiedDemo={() => safetyStore.setDemoVerified(true)}
+        key={`${state.account.id}:${state.epoch}`}
+        model={schoolVerification}
         onBack={goProfile}
         onHome={goHome}
         onCategories={goCategories}
@@ -565,16 +582,25 @@ export default function App() {
         onBack={navigation.backFromListing}
         onManage={navigation.ownListing}
         onContact={openListingContact}
-        onReport={listing =>
+        onReport={listing => {
+          if (state.status !== "authenticated") {
+            navigation.login();
+            return;
+          }
           setOverlay({
             name: "report",
             target: {
-              kind: "listing",
+              targetType: "LISTING",
+              targetId: listing.id,
+              listingId: listing.id,
+              listingTitle: listing.title,
+              accountId: listing.owner.id,
+              accountName: listing.owner.displayName,
               title: listing.title,
               meta: `Tin #${listing.id.slice(0, 6).toUpperCase()} · Người đăng: ${listing.owner.displayName}`,
             },
-          })
-        }
+          });
+        }}
         onOpenSeller={listing =>
           setOverlay({
             name: "user-profile",

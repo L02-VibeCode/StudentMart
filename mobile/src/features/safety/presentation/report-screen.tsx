@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import {
   Alert,
   KeyboardAvoidingView,
@@ -14,16 +14,32 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { colors, radius } from "../../../shared/presentation/theme/design-tokens";
 import { AuthButton } from "../../auth/presentation/auth-components";
 import { BottomNavigation } from "../../listings/presentation/bottom-navigation";
+import type {
+  ModerationModel,
+  ReportReason,
+  ReportTargetType,
+} from "../../moderation/business/moderation";
 
 export type ReportTarget = {
-  kind: "listing" | "account";
+  targetType: ReportTargetType;
+  targetId: string;
   title: string;
   meta: string;
+  listingId?: string;
+  listingTitle?: string;
+  accountId?: string;
+  accountName?: string;
 };
 
-const REASONS = ["Lừa đảo", "Hàng cấm", "Spam / trùng lặp", "Lý do khác"] as const;
+const REASONS: [ReportReason, string][] = [
+  ["SCAM", "Lừa đảo"],
+  ["PROHIBITED_ITEM", "Hàng cấm"],
+  ["SPAM", "Spam / trùng lặp"],
+  ["OTHER", "Lý do khác"],
+];
 
 export function ReportScreen({
+  model,
   initialTarget,
   onBack,
   onHome,
@@ -33,7 +49,8 @@ export function ReportScreen({
   onProfile,
   unreadChatCount = 0,
 }: {
-  initialTarget?: ReportTarget;
+  model: ModerationModel;
+  initialTarget: ReportTarget;
   onBack(): void;
   onHome(): void;
   onCategories(): void;
@@ -42,27 +59,41 @@ export function ReportScreen({
   onProfile(): void;
   unreadChatCount?: number;
 }) {
-  const [kind, setKind] = useState<"listing" | "account">(initialTarget?.kind ?? "listing");
-  const [targetText, setTargetText] = useState(
-    initialTarget?.title ?? "Máy tính Casio fx-580VN X",
-  );
-  const [reason, setReason] = useState<string>(REASONS[0]);
+  const state = useSyncExternalStore(model.subscribe, model.getSnapshot);
+  const [targetType, setTargetType] = useState<ReportTargetType>(initialTarget.targetType);
+  const [reason, setReason] = useState<ReportReason>("SCAM");
   const [details, setDetails] = useState("");
-  const [submitted, setSubmitted] = useState(false);
 
-  const meta = initialTarget?.meta ?? "Tin #TD10248 · Người đăng: Minh Anh";
+  useEffect(() => {
+    model.clearReportStatus();
+    return () => model.clearReportStatus();
+  }, [model]);
 
-  function handleSubmit() {
-    if (!targetText.trim()) {
-      Alert.alert("Thiếu thông tin", "Vui lòng nhập tên hoặc liên kết cần báo cáo.");
-      return;
+  const canSwitchToListing = !!initialTarget.listingId;
+  const canSwitchToAccount = !!initialTarget.accountId;
+  const activeTargetId =
+    targetType === "LISTING"
+      ? initialTarget.listingId ?? initialTarget.targetId
+      : initialTarget.accountId ?? initialTarget.targetId;
+  const activeDisplayTitle =
+    targetType === "LISTING"
+      ? initialTarget.listingTitle ?? initialTarget.title
+      : initialTarget.accountName ?? initialTarget.title;
+
+  async function handleSubmit() {
+    const record = await model.submitReport({
+      targetType,
+      targetId: activeTargetId,
+      reason,
+      description: details,
+    });
+    if (record) {
+      Alert.alert(
+        "Đã gửi báo cáo",
+        "Báo cáo của bạn đã được máy chủ ghi nhận (trạng thái chờ xem xét). Cảm ơn bạn đã giúp cộng đồng an toàn hơn.",
+        [{ text: "Đóng", onPress: onBack }],
+      );
     }
-    setSubmitted(true);
-    Alert.alert(
-      "Đã gửi báo cáo",
-      "Cảm ơn bạn đã giúp StudentMart giữ cộng đồng an toàn. Chúng tôi sẽ xem xét báo cáo của bạn.",
-      [{ text: "Đóng", onPress: onBack }],
-    );
   }
 
   return (
@@ -96,18 +127,26 @@ export function ReportScreen({
             <View style={styles.toggleRow}>
               {(
                 [
-                  ["listing", "Tin đăng"],
-                  ["account", "Tài khoản"],
+                  ["LISTING", "Tin đăng", canSwitchToListing || targetType === "LISTING"],
+                  ["ACCOUNT", "Tài khoản", canSwitchToAccount || targetType === "ACCOUNT"],
                 ] as const
-              ).map(([value, label]) => {
-                const active = kind === value;
+              ).map(([value, label, enabled]) => {
+                const active = targetType === value;
                 return (
                   <Pressable
                     key={value}
                     accessibilityRole="radio"
-                    accessibilityState={{ selected: active }}
-                    onPress={() => setKind(value)}
-                    style={[styles.togglePill, active && styles.togglePillActive]}
+                    accessibilityState={{ selected: active, disabled: !enabled || state.reportBusy }}
+                    disabled={!enabled || state.reportBusy}
+                    onPress={() => {
+                      setTargetType(value);
+                      model.clearReportStatus();
+                    }}
+                    style={[
+                      styles.togglePill,
+                      active && styles.togglePillActive,
+                      !enabled && styles.toggleDisabled,
+                    ]}
                   >
                     <Text style={[styles.toggleText, active && styles.toggleTextActive]}>
                       {label}
@@ -120,16 +159,12 @@ export function ReportScreen({
 
           <View style={styles.section}>
             <Text style={styles.label}>
-              {kind === "listing" ? "Tên hoặc liên kết tin đăng" : "Tên tài khoản bị báo cáo"}
+              {targetType === "LISTING" ? "Tin đăng bị báo cáo" : "Tài khoản bị báo cáo"}
             </Text>
-            <TextInput
-              value={targetText}
-              onChangeText={setTargetText}
-              placeholder={kind === "listing" ? "Nhập tên tin đăng" : "Nhập tên tài khoản"}
-              placeholderTextColor={colors.textMuted}
-              style={styles.input}
-            />
-            <Text style={styles.meta}>{meta}</Text>
+            <View style={styles.targetBox}>
+              <Text style={styles.targetTitle}>{activeDisplayTitle}</Text>
+            </View>
+            <Text style={styles.meta}>{initialTarget.meta}</Text>
           </View>
 
           <View style={styles.section}>
@@ -138,18 +173,22 @@ export function ReportScreen({
               <Text style={styles.hintRight}>Chọn một lý do</Text>
             </View>
             <View style={styles.reasonsGrid}>
-              {REASONS.map(item => {
-                const active = reason === item;
+              {REASONS.map(([code, label]) => {
+                const active = reason === code;
                 return (
                   <Pressable
-                    key={item}
+                    key={code}
                     accessibilityRole="radio"
-                    accessibilityState={{ selected: active }}
-                    onPress={() => setReason(item)}
+                    accessibilityState={{ selected: active, disabled: state.reportBusy }}
+                    disabled={state.reportBusy}
+                    onPress={() => {
+                      setReason(code);
+                      model.clearReportStatus();
+                    }}
                     style={[styles.reasonChip, active && styles.reasonChipActive]}
                   >
                     <Text style={[styles.reasonText, active && styles.reasonTextActive]}>
-                      {item}
+                      {label}
                     </Text>
                   </Pressable>
                 );
@@ -160,28 +199,45 @@ export function ReportScreen({
           <View style={styles.section}>
             <View style={styles.labelRow}>
               <Text style={styles.label}>Mô tả bổ sung</Text>
-              <Text style={styles.hintRight}>Không bắt buộc</Text>
+              <Text style={styles.hintRight}>
+                {reason === "OTHER" ? "Bắt buộc khi chọn Lý do khác" : "Không bắt buộc"}
+              </Text>
             </View>
             <TextInput
               value={details}
-              onChangeText={v => setDetails(v.slice(0, 500))}
+              onChangeText={v => {
+                setDetails(v.slice(0, 1000));
+                if (state.reportError) model.clearReportStatus();
+              }}
               placeholder="Mô tả chi tiết vấn đề bạn gặp phải..."
               placeholderTextColor={colors.textMuted}
               multiline
+              editable={!state.reportBusy}
               textAlignVertical="top"
               style={[styles.input, styles.textarea]}
             />
             <View style={styles.labelRow}>
               <Text style={styles.meta}>Không nhập thông tin cá nhân nhạy cảm.</Text>
-              <Text style={styles.meta}>{details.length}/500</Text>
+              <Text style={styles.meta}>{details.length}/1000</Text>
             </View>
           </View>
 
+          {!!state.reportError && (
+            <View style={styles.errorBox}>
+              <Text accessibilityRole="alert" style={styles.errorText}>
+                {state.reportError}
+              </Text>
+            </View>
+          )}
+
           <View style={{ marginTop: 4 }}>
             <AuthButton
-              label={submitted ? "Đã gửi báo cáo" : "Gửi báo cáo"}
-              disabled={submitted}
-              onPress={handleSubmit}
+              label={state.reportBusy ? "Đang gửi báo cáo…" : "Gửi báo cáo"}
+              loading={state.reportBusy}
+              disabled={state.reportBusy || (reason === "OTHER" && !details.trim())}
+              onPress={() => {
+                void handleSubmit();
+              }}
             />
           </View>
         </ScrollView>
@@ -245,8 +301,20 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primarySoft,
     borderColor: colors.primary,
   },
+  toggleDisabled: { opacity: 0.45 },
   toggleText: { fontSize: 14, fontWeight: "600", color: colors.textPrimary },
   toggleTextActive: { color: colors.primary, fontWeight: "700" },
+  targetBox: {
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    borderRadius: radius.md,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    minHeight: 48,
+    justifyContent: "center",
+  },
+  targetTitle: { fontSize: 14.5, color: colors.textPrimary, fontWeight: "600" },
   input: {
     backgroundColor: colors.surface,
     borderWidth: 1,
@@ -279,4 +347,12 @@ const styles = StyleSheet.create({
   },
   reasonText: { fontSize: 13.5, fontWeight: "500", color: colors.textPrimary, textAlign: "center" },
   reasonTextActive: { color: colors.primary, fontWeight: "700" },
+  errorBox: {
+    backgroundColor: colors.dangerBg,
+    borderWidth: 1,
+    borderColor: colors.dangerBorder,
+    borderRadius: radius.md,
+    padding: 12,
+  },
+  errorText: { color: colors.danger, fontSize: 13, lineHeight: 19 },
 });
