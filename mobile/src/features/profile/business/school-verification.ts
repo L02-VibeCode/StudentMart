@@ -3,7 +3,6 @@ import type { AuthCoordinator } from "../../auth/business/auth-coordinator";
 
 export type SchoolLookup = {
   id: string;
-  code: string;
   name: string;
 };
 
@@ -275,8 +274,8 @@ export type SchoolVerificationModel = ReturnType<typeof createSchoolVerification
 export function parseSchoolLookup(value: unknown): SchoolLookup | null {
   if (!value || typeof value !== "object") return null;
   const o = value as Record<string, unknown>;
-  if (typeof o.id === "string" && typeof o.code === "string" && typeof o.name === "string") {
-    return { id: o.id, code: o.code, name: o.name };
+  if (typeof o.id === "string" && typeof o.name === "string") {
+    return { id: o.id, name: o.name };
   }
   return null;
 }

@@ -30,7 +30,7 @@ const challenge = {
 
 const verifiedDto = {
   status: "VERIFIED" as const,
-  school: { id: "22222222-2222-4222-8222-222222222222", code: "UIT", name: "ĐH Công nghệ Thông tin" },
+  school: { id: "22222222-2222-4222-8222-222222222222", name: "ĐH Công nghệ Thông tin" },
   verifiedAt: "2026-12-20T09:07:00.000Z",
 };
 
