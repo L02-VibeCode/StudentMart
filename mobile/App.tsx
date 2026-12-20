@@ -310,7 +310,7 @@ export default function App() {
   }, [overlay]);
 
   const goHome = () => { setOverlay(null); navigation.browse(); };
-  const goCategories = () => { setOverlay(null); navigation.categories(); };
+  const goCategories = () => { setOverlay(null); void navigation.request({ action: "openMyListings" }); };
   const goCreate = () => { setOverlay(null); void navigation.request({ action: "createListing" }); };
   const goChat = () => { setOverlay(null); void navigation.request({ action: "openInbox" }); };
   const goProfile = () => { setOverlay(null); void navigation.request({ action: "openPrivateProfile" }); };

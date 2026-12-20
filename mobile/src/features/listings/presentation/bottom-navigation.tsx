@@ -4,7 +4,7 @@ import { colors } from "../../../shared/presentation/theme/design-tokens";
 import { HomeIcon, type HomeIconName } from "./home-icon";
 
 export const InboxNavigationContext = createContext<(() => void) | null>(null);
-export type BottomTab = "home" | "categories" | "create" | "chat" | "profile";
+export type BottomTab = "home" | "categories" | "my-listings" | "create" | "chat" | "profile";
 
 export function BottomNavigation({
   active = "home",
@@ -27,7 +27,12 @@ export function BottomNavigation({
   return (
     <View style={styles.bar} accessibilityRole="tablist">
       <Item label="Trang chủ" icon="home" active={active === "home"} onPress={onHome} />
-      <Item label="Danh mục" icon="grid" active={active === "categories"} onPress={onCategories} />
+      <Item
+        label="Quản lý tin"
+        icon="list"
+        active={active === "categories" || active === "my-listings"}
+        onPress={onCategories}
+      />
       <Item label="Đăng tin" icon="plus" featured active={active === "create"} onPress={onCreate} />
       <Item
         label="Tin nhắn"
