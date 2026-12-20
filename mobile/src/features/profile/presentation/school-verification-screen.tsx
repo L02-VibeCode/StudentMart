@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import {
+  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -14,10 +15,10 @@ import { colors, radius } from "../../../shared/presentation/theme/design-tokens
 import { AuthButton } from "../../auth/presentation/auth-components";
 import { BottomNavigation } from "../../listings/presentation/bottom-navigation";
 import { HomeIcon } from "../../listings/presentation/home-icon";
+import type { SchoolVerificationModel } from "../business/school-verification";
 
 type Props = {
-  verified: boolean;
-  onVerifiedDemo?: () => void;
+  model: SchoolVerificationModel;
   onBack(): void;
   onHome(): void;
   onCategories(): void;
@@ -27,27 +28,15 @@ type Props = {
   unreadChatCount?: number;
 };
 
-type Step = "email" | "otp" | "success";
-type EmailErrorKind = null | "invalid" | "unsupported";
-type OtpErrorKind = null | "wrong" | "expired";
-
-const DEMO_OTP = "123456";
-
-function maskEmail(email: string) {
-  const [local, domain] = email.split("@");
-  if (!local || !domain) return email;
-  return `${local[0]}***@${domain}`;
-}
-
 function formatSeconds(total: number) {
-  const m = Math.floor(total / 60);
-  const s = total % 60;
+  const safe = Math.max(0, total);
+  const m = Math.floor(safe / 60);
+  const s = safe % 60;
   return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
 export function SchoolVerificationScreen({
-  verified,
-  onVerifiedDemo,
+  model,
   onBack,
   onHome,
   onCategories,
@@ -56,66 +45,33 @@ export function SchoolVerificationScreen({
   onProfile,
   unreadChatCount = 0,
 }: Props) {
-  const [step, setStep] = useState<Step>(verified ? "success" : "email");
-  const [email, setEmail] = useState("linh.nguyen@gm.uit.edu.vn");
-  const [emailError, setEmailError] = useState<EmailErrorKind>(null);
-  const [otp, setOtp] = useState("");
-  const [otpError, setOtpError] = useState<OtpErrorKind>(null);
-  const [ttl, setTtl] = useState(300);
-  const [resendCooldown, setResendCooldown] = useState(30);
+  const state = useSyncExternalStore(model.subscribe, model.getSnapshot);
+  const [clock, setClock] = useState(Date.now);
 
   useEffect(() => {
-    if (step !== "otp") return;
-    const timer = setInterval(() => {
-      setTtl(prev => (prev > 0 ? prev - 1 : 0));
-      setResendCooldown(prev => (prev > 0 ? prev - 1 : 0));
-    }, 1000);
+    void model.load();
+  }, [model]);
+
+  useEffect(() => {
+    if (state.step !== "otp" && state.retryUntil <= Date.now()) return;
+    setClock(Date.now());
+    const timer = setInterval(() => setClock(Date.now()), 1000);
     return () => clearInterval(timer);
-  }, [step]);
+  }, [state.step, state.retryUntil, state.challenge?.id]);
 
-  useEffect(() => {
-    if (step === "otp" && ttl === 0) setOtpError("expired");
-  }, [step, ttl]);
-
-  function handleSendOtp() {
-    const trimmed = email.trim().toLowerCase();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
-      setEmailError("invalid");
-      return;
-    }
-    if (!trimmed.endsWith(".edu.vn")) {
-      setEmailError("unsupported");
-      return;
-    }
-    setEmail(trimmed);
-    setEmailError(null);
-    setOtp("");
-    setOtpError(null);
-    setTtl(300);
-    setResendCooldown(30);
-    setStep("otp");
-  }
-
-  function handleVerifyOtp() {
-    if (ttl === 0) {
-      setOtpError("expired");
-      return;
-    }
-    if (otp.trim() !== DEMO_OTP) {
-      setOtpError("wrong");
-      return;
-    }
-    setOtpError(null);
-    onVerifiedDemo?.();
-    setStep("success");
-  }
-
-  function handleResend() {
-    setOtp("");
-    setOtpError(null);
-    setTtl(300);
-    setResendCooldown(30);
-  }
+  const expiresAtMs = state.challenge ? Date.parse(state.challenge.expiresAt) : 0;
+  const resendAtMs = Math.max(
+    state.retryUntil,
+    state.challenge ? Date.parse(state.challenge.resendAvailableAt) || 0 : 0,
+  );
+  const ttlSeconds = Number.isFinite(expiresAtMs)
+    ? Math.max(0, Math.ceil((expiresAtMs - clock) / 1000))
+    : 0;
+  const resendSeconds = Math.max(0, Math.ceil((resendAtMs - clock) / 1000));
+  const otpExpired =
+    state.errorCode === "OTP_EXPIRED" ||
+    (state.step === "otp" && !!state.challenge && ttlSeconds === 0);
+  const unsupportedDomain = state.errorCode === "UNSUPPORTED_SCHOOL_DOMAIN";
 
   return (
     <SafeAreaView style={styles.safe} edges={["top", "left", "right", "bottom"]}>
@@ -139,7 +95,24 @@ export function SchoolVerificationScreen({
 
         <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
           <View style={styles.content}>
-            {step === "email" && (
+            {state.loadStatus === "loading" || state.loadStatus === "idle" ? (
+              <View style={styles.loadingCard}>
+                <ActivityIndicator color={colors.primary} />
+                <Text style={styles.helper}>Đang tải trạng thái xác thực…</Text>
+              </View>
+            ) : state.loadStatus === "error" ? (
+              <View style={styles.loadingCard}>
+                <Text accessibilityRole="alert" style={styles.errorText}>
+                  {state.errorMessage}
+                </Text>
+                <AuthButton
+                  label="Thử tải lại"
+                  onPress={() => {
+                    void model.load();
+                  }}
+                />
+              </View>
+            ) : state.step === "email" ? (
               <>
                 <View style={styles.stepRow}>
                   <View style={styles.iconCircle}>
@@ -155,38 +128,25 @@ export function SchoolVerificationScreen({
 
                 <View style={styles.field}>
                   <Text style={styles.label}>Email trường</Text>
-                  <View
-                    style={[
-                      styles.inputWrap,
-                      emailError !== null && styles.inputError,
-                    ]}
-                  >
+                  <View style={[styles.inputWrap, !!state.errorMessage && styles.inputError]}>
                     <TextInput
-                      value={email}
-                      onChangeText={v => {
-                        setEmail(v);
-                        setEmailError(null);
-                      }}
+                      value={state.email}
+                      onChangeText={model.setEmail}
                       placeholder="mssv@gm.uit.edu.vn"
                       placeholderTextColor={colors.textMuted}
                       keyboardType="email-address"
                       autoCapitalize="none"
                       autoCorrect={false}
+                      editable={!state.busy}
                       style={styles.input}
                     />
-                    {emailError !== null && (
+                    {!!state.errorMessage && (
                       <HomeIcon name="alert" color={colors.danger} size={18} />
                     )}
                   </View>
-                  {emailError === "invalid" ? (
-                    <Text style={styles.errorText}>
-                      Email chưa đúng định dạng. Nhập đầy đủ tên và tên miền, ví dụ:
-                      mssv@gm.uit.edu.vn
-                    </Text>
-                  ) : emailError === "unsupported" ? (
-                    <Text style={styles.errorText}>
-                      Tên miền này chưa được hỗ trợ. Thử email do trường cấp, ví dụ:
-                      mssv@gm.uit.edu.vn
+                  {state.errorMessage ? (
+                    <Text accessibilityLiveRegion="polite" style={styles.errorText}>
+                      {state.errorMessage}
                     </Text>
                   ) : (
                     <Text style={styles.helper}>
@@ -207,14 +167,21 @@ export function SchoolVerificationScreen({
 
                 <AuthButton
                   label={
-                    emailError === "unsupported" ? "Nhập email trường khác" : "Gửi mã xác thực"
+                    state.busy
+                      ? "Đang gửi mã…"
+                      : unsupportedDomain
+                        ? "Nhập email trường khác"
+                        : resendSeconds > 0
+                          ? `Gửi lại sau ${formatSeconds(resendSeconds)}`
+                          : "Gửi mã xác thực"
                   }
+                  loading={state.busy}
+                  disabled={!unsupportedDomain && resendSeconds > 0}
                   onPress={() => {
-                    if (emailError === "unsupported") {
-                      setEmail("");
-                      setEmailError(null);
+                    if (unsupportedDomain) {
+                      model.setEmail("");
                     } else {
-                      handleSendOtp();
+                      void model.requestChallenge();
                     }
                   }}
                 />
@@ -223,18 +190,8 @@ export function SchoolVerificationScreen({
                 <Text style={styles.helperCenter}>
                   Xác thực là tùy chọn. Bạn vẫn có thể đăng tin và chat khi chưa xác thực.
                 </Text>
-
-                <View style={styles.demoBox}>
-                  <Text style={styles.demoTitle}>Hướng dẫn demo · OTP {DEMO_OTP}</Text>
-                  <Text style={styles.demoText}>
-                    Không gửi email thật. Bấm “Gửi mã xác thực”, rồi nhập {DEMO_OTP} ở bước tiếp
-                    theo.
-                  </Text>
-                </View>
               </>
-            )}
-
-            {step === "otp" && (
+            ) : state.step === "otp" && state.challenge ? (
               <>
                 <View style={styles.stepRow}>
                   <View style={styles.iconCircle}>
@@ -245,12 +202,12 @@ export function SchoolVerificationScreen({
 
                 <Text style={styles.title}>Nhập mã xác thực</Text>
                 <Text style={styles.subtitle}>
-                  Xác thực email trường bằng mã OTP gồm 6 chữ số. Trong demo, dùng mã {DEMO_OTP}.
+                  Nhập mã OTP gồm 6 chữ số đã được gửi tới email trường của bạn.
                 </Text>
 
                 <View style={styles.maskedBox}>
                   <Text style={styles.helper}>Email đang xác thực</Text>
-                  <Text style={styles.maskedEmail}>{maskEmail(email)}</Text>
+                  <Text style={styles.maskedEmail}>{state.challenge.maskedEmail}</Text>
                 </View>
 
                 <View style={styles.field}>
@@ -259,96 +216,116 @@ export function SchoolVerificationScreen({
                     style={[
                       styles.inputWrap,
                       styles.otpWrap,
-                      otpError !== null && styles.inputError,
+                      (!!state.errorMessage || otpExpired) && styles.inputError,
                     ]}
                   >
                     <TextInput
-                      value={otp}
-                      onChangeText={v => {
-                        setOtp(v.replace(/\D/g, "").slice(0, 6));
-                        setOtpError(null);
-                      }}
-                      placeholder="123456"
+                      value={state.otp}
+                      onChangeText={model.setOtp}
+                      placeholder="Nhập 6 chữ số"
                       placeholderTextColor={colors.textMuted}
                       keyboardType="number-pad"
                       maxLength={6}
+                      editable={!state.busy}
                       style={[styles.input, styles.otpInput]}
                     />
-                    {otpError !== null && (
+                    {(!!state.errorMessage || otpExpired) && (
                       <HomeIcon name="alert" color={colors.danger} size={18} />
                     )}
                   </View>
-                  {otpError === "wrong" ? (
-                    <Text style={styles.errorText}>
-                      Mã chưa đúng. Kiểm tra và nhập lại 6 chữ số. Mã demo: {DEMO_OTP}
+                  {state.errorMessage ? (
+                    <Text accessibilityLiveRegion="polite" style={styles.errorText}>
+                      {state.errorMessage}
                     </Text>
-                  ) : otpError === "expired" ? (
-                    <Text style={styles.errorText}>
+                  ) : otpExpired ? (
+                    <Text accessibilityLiveRegion="polite" style={styles.errorText}>
                       Mã đã hết hạn. Gửi lại mã để bắt đầu lượt xác thực mới.
                     </Text>
                   ) : (
-                    <Text style={styles.helper}>Mã có hiệu lực trong {formatSeconds(ttl)}</Text>
+                    <Text style={styles.helper}>
+                      Mã có hiệu lực trong {formatSeconds(ttlSeconds)} · Còn{" "}
+                      {state.challenge.attemptsRemaining} lượt thử
+                    </Text>
                   )}
                 </View>
 
                 <AuthButton
                   label={
-                    otpError === "expired"
-                      ? "Gửi lại mã xác thực"
-                      : otpError === "wrong"
-                        ? "Xác thực lại"
-                        : "Xác thực email"
+                    state.busy
+                      ? "Đang xác thực…"
+                      : otpExpired
+                        ? resendSeconds > 0
+                          ? `Gửi lại mã sau ${formatSeconds(resendSeconds)}`
+                          : "Gửi lại mã xác thực"
+                        : state.errorCode === "OTP_INVALID"
+                          ? "Xác thực lại"
+                          : "Xác thực email"
                   }
-                  onPress={otpError === "expired" ? handleResend : handleVerifyOtp}
+                  loading={state.busy}
+                  disabled={otpExpired ? resendSeconds > 0 || !state.email : state.otp.length !== 6}
+                  onPress={() => {
+                    if (otpExpired) {
+                      if (state.email) void model.requestChallenge(state.email);
+                      else model.startChangeEmail();
+                    } else {
+                      void model.verifyOtp();
+                    }
+                  }}
                 />
 
                 <Pressable
                   accessibilityRole="button"
-                  disabled={resendCooldown > 0}
-                  onPress={handleResend}
+                  disabled={state.busy || resendSeconds > 0 || !state.email}
+                  onPress={() => {
+                    void model.requestChallenge(state.email);
+                  }}
                   style={styles.centerLink}
                 >
-                  <Text style={[styles.resendText, resendCooldown === 0 && styles.resendActive]}>
-                    {resendCooldown > 0
-                      ? `Gửi lại mã sau ${formatSeconds(resendCooldown)}`
+                  <Text
+                    style={[
+                      styles.resendText,
+                      resendSeconds === 0 && !!state.email && styles.resendActive,
+                    ]}
+                  >
+                    {resendSeconds > 0
+                      ? `Gửi lại mã sau ${formatSeconds(resendSeconds)}`
                       : "Gửi lại mã xác thực"}
                   </Text>
                 </Pressable>
 
                 <Pressable
                   accessibilityRole="button"
-                  onPress={() => setStep("email")}
+                  disabled={state.busy}
+                  onPress={model.startChangeEmail}
                   style={styles.centerLink}
                 >
                   <Text style={styles.changeEmailText}>Đổi email trường</Text>
                 </Pressable>
-
-                <View style={styles.demoBox}>
-                  <Text style={styles.demoTitle}>Hướng dẫn demo · OTP {DEMO_OTP}</Text>
-                  <Text style={styles.demoText}>
-                    Không có email thật được gửi. Gửi lại mã sẽ tạo lượt thử demo mới và bắt đầu lại
-                    thời gian.
-                  </Text>
-                </View>
               </>
-            )}
-
-            {step === "success" && (
+            ) : (
               <View style={styles.successWrap}>
                 <View style={styles.successCircle}>
                   <HomeIcon name="check" color={colors.success} size={28} />
                 </View>
                 <Text style={styles.successTitle}>Xác thực thành công!</Text>
                 <Text style={styles.successSub}>
-                  Hồ sơ của bạn đã được thêm nhãn email trường trong bản demo.
+                  Hồ sơ của bạn đã được máy chủ ghi nhận nhãn xác thực email trường.
                 </Text>
                 <View style={styles.verifiedBadge}>
                   <Text style={styles.verifiedBadgeText}>• Đã xác thực email trường</Text>
                 </View>
 
                 <View style={styles.verifiedCard}>
-                  <Text style={styles.label}>Email trường đã xác thực</Text>
-                  <Text style={styles.maskedEmail}>{maskEmail(email)}</Text>
+                  <Text style={styles.label}>Trường đã xác thực</Text>
+                  <Text style={styles.maskedEmail}>
+                    {state.verification.school?.name ?? "Đã xác thực"}
+                  </Text>
+                  {!!state.verification.verifiedAt && (
+                    <Text style={styles.helper}>
+                      Xác thực lúc:{" "}
+                      {new Date(state.verification.verifiedAt).toLocaleString("vi-VN")}
+                    </Text>
+                  )}
                   <Text style={styles.helper}>
                     Nhãn xác nhận quyền truy cập email trường tại thời điểm xác thực; không bảo đảm
                     uy tín hoặc chất lượng hàng.
@@ -371,7 +348,7 @@ export function SchoolVerificationScreen({
                   <AuthButton
                     variant="secondary"
                     label="Đổi email trường"
-                    onPress={() => setStep("email")}
+                    onPress={model.startChangeEmail}
                   />
                 </View>
               </View>
@@ -412,6 +389,15 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.72 },
   page: { flexGrow: 1, alignItems: "center", paddingHorizontal: 20, paddingTop: 18, paddingBottom: 28 },
   content: { width: "100%", maxWidth: 460, gap: 14 },
+  loadingCard: {
+    padding: 20,
+    gap: 12,
+    alignItems: "center",
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
   stepRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   iconCircle: {
     width: 44,
@@ -455,16 +441,6 @@ const styles = StyleSheet.create({
   infoCopy: { flex: 1, gap: 3 },
   infoTitle: { fontSize: 13, fontWeight: "700", color: colors.warningText },
   infoText: { fontSize: 12.5, lineHeight: 18, color: colors.warningText },
-  demoBox: {
-    padding: 13,
-    borderRadius: radius.md,
-    backgroundColor: "#FFF7EF",
-    borderWidth: 1,
-    borderColor: colors.primarySoftBorder,
-    gap: 4,
-  },
-  demoTitle: { fontSize: 12.5, fontWeight: "700", color: colors.primaryText },
-  demoText: { fontSize: 12, lineHeight: 17, color: colors.textSecondary },
   maskedBox: { gap: 3 },
   maskedEmail: { fontSize: 14.5, fontWeight: "700", color: colors.textPrimary },
   centerLink: { alignItems: "center", paddingVertical: 6 },
