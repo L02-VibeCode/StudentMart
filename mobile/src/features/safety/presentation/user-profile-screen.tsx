@@ -1,11 +1,13 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { colors, radius } from "../../../shared/presentation/theme/design-tokens";
 import { AuthButton } from "../../auth/presentation/auth-components";
 import { BottomNavigation } from "../../listings/presentation/bottom-navigation";
 import { HomeIcon } from "../../listings/presentation/home-icon";
+import { PublicListingCard } from "../../listings/presentation/public-listing-card";
 import type { ModerationModel } from "../../moderation/business/moderation";
+import type { PublicUserProfileData } from "../../profile/data/public-user-repository";
 
 export type PublicUserTarget = {
   id: string;
@@ -19,6 +21,8 @@ export type PublicUserTarget = {
 export function UserProfileScreen({
   user,
   moderation,
+  loadPublicProfile,
+  onOpenListing,
   onBack,
   onChatWithUser,
   onReportUser,
@@ -31,6 +35,8 @@ export function UserProfileScreen({
 }: {
   user: PublicUserTarget;
   moderation: ModerationModel;
+  loadPublicProfile?: (userId: string) => Promise<PublicUserProfileData>;
+  onOpenListing?: (listingId: string) => void;
   onBack(): void;
   onChatWithUser(): void;
   onReportUser(): void;
@@ -45,6 +51,9 @@ export function UserProfileScreen({
   const blocked = state.blocks.some(b => b.account.id === user.id);
   const pending = !!state.pendingAccounts[user.id];
   const [blockModalOpen, setBlockModalOpen] = useState(false);
+  const [profile, setProfile] = useState<PublicUserProfileData | null>(null);
+  const [loadingProfile, setLoadingProfile] = useState(!!loadPublicProfile);
+  const [avatarFailed, setAvatarFailed] = useState(false);
 
   useEffect(() => {
     moderation.clearActionError();
@@ -52,6 +61,33 @@ export function UserProfileScreen({
       void moderation.loadBlocks();
     }
   }, [moderation, user.id]);
+
+  useEffect(() => {
+    if (!loadPublicProfile) return;
+    let active = true;
+    setProfile(null);
+    setAvatarFailed(false);
+    setLoadingProfile(true);
+    void loadPublicProfile(user.id)
+      .then(data => {
+        if (active) setProfile(data);
+      })
+      .catch(() => {
+        /* Keep initial fallback context on transient error. */
+      })
+      .finally(() => {
+        if (active) setLoadingProfile(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [loadPublicProfile, user.id]);
+
+  const displayName = profile?.displayName ?? user.name;
+  const verified = profile ? profile.verified : user.verified;
+  const schoolLabel = profile ? profile.schoolName : user.verified ? user.school : null;
+  const areaLabel = profile?.areaName ?? user.area;
+  const listings = profile?.listings ?? [];
 
   async function confirmBlock() {
     const ok = await moderation.blockUser(user.id);
@@ -67,7 +103,7 @@ export function UserProfileScreen({
           onPress={onBack}
           style={({ pressed }) => [styles.backBtn, pressed && styles.pressed]}
         >
-          <Text style={styles.backArrow}>‹</Text>
+          <Text style={styles.backArrow}>←</Text>
         </Pressable>
         <Text accessibilityRole="header" style={styles.headerTitle}>
           Thông tin người dùng
@@ -76,26 +112,38 @@ export function UserProfileScreen({
 
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.heroCard}>
-          <View style={styles.avatar}>
-            <Text style={styles.initials}>{user.initials}</Text>
-          </View>
-          <Text style={styles.name}>{user.name}</Text>
-          <Text style={styles.school}>{user.school}</Text>
+          {profile?.avatarUrl && !avatarFailed ? (
+            <Image
+              source={{ uri: profile.avatarUrl }}
+              accessibilityLabel={`Ảnh đại diện của ${displayName}`}
+              style={styles.avatarImage}
+              onError={() => setAvatarFailed(true)}
+            />
+          ) : (
+            <View style={styles.avatar}>
+              <Text style={styles.initials}>{user.initials}</Text>
+            </View>
+          )}
+          <Text style={styles.name}>{displayName}</Text>
+          {!!schoolLabel && <Text style={styles.school}>{schoolLabel}</Text>}
           <View style={styles.metaRow}>
-            {user.verified && (
-              <View style={styles.verifiedBadge}>
-                <Text style={styles.verifiedText}>• Đã xác thực email trường</Text>
+            <View style={[styles.verifiedBadge, !verified && styles.unverifiedBadge]}>
+              <Text style={[styles.verifiedText, !verified && styles.unverifiedText]}>
+                {verified ? "• Đã xác thực email trường" : "• Chưa xác thực email trường"}
+              </Text>
+            </View>
+            {!!areaLabel && (
+              <View style={styles.areaRow}>
+                <HomeIcon name="pin" color={colors.textMuted} size={13} />
+                <Text style={styles.areaText}>{areaLabel}</Text>
               </View>
             )}
-            <View style={styles.areaRow}>
-              <HomeIcon name="pin" color={colors.textMuted} size={13} />
-              <Text style={styles.areaText}>{user.area}</Text>
-            </View>
           </View>
+          {!!profile?.bio && <Text style={styles.bioText}>{profile.bio}</Text>}
           {blocked && (
             <View style={styles.blockedNotice}>
               <Text style={styles.blockedNoticeText}>
-                Bạn đã chặn {user.name}. Hai bạn hiện không thể nhắn tin cho nhau.
+                Bạn đã chặn {displayName}. Hai bạn hiện không thể nhắn tin cho nhau.
               </Text>
             </View>
           )}
@@ -154,6 +202,34 @@ export function UserProfileScreen({
             </Text>
             <Text style={styles.chevron}>›</Text>
           </Pressable>
+        </View>
+
+        <View style={styles.listingsSection}>
+          <Text accessibilityRole="header" style={styles.listingsTitle}>
+            Tin đang hiển thị ({listings.length})
+          </Text>
+          {loadingProfile ? (
+            <View style={styles.listingsEmpty}>
+              <ActivityIndicator color={colors.primary} />
+              <Text style={styles.areaText}>Đang tải tin đăng…</Text>
+            </View>
+          ) : listings.length === 0 ? (
+            <View style={styles.listingsEmpty}>
+              <Text style={styles.areaText}>Người dùng này hiện chưa có tin đăng nào đang mở.</Text>
+            </View>
+          ) : (
+            <View style={styles.listingsGrid}>
+              {listings.map(item => (
+                <View key={item.id} style={styles.listingCell}>
+                  <PublicListingCard
+                    item={item}
+                    showType
+                    onOpen={listingId => onOpenListing?.(listingId)}
+                  />
+                </View>
+              ))}
+            </View>
+          )}
         </View>
       </ScrollView>
 
@@ -239,7 +315,7 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.divider,
   },
   backBtn: { width: 38, height: 38, alignItems: "center", justifyContent: "center" },
-  backArrow: { fontSize: 28, color: colors.textPrimary, lineHeight: 32, marginTop: -2 },
+  backArrow: { fontSize: 22, color: colors.textPrimary, fontWeight: "600" },
   headerTitle: { fontSize: 19, fontWeight: "700", color: colors.textPrimary },
   pressed: { opacity: 0.78 },
   content: {
@@ -266,9 +342,16 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  avatarImage: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: colors.surfaceMuted,
+  },
   initials: { fontSize: 24, fontWeight: "700", color: colors.primaryText },
   name: { fontSize: 20, fontWeight: "700", color: colors.textPrimary },
-  school: { fontSize: 14, color: colors.textSecondary },
+  school: { fontSize: 14, color: colors.textSecondary, textAlign: "center" },
+  bioText: { fontSize: 13.5, lineHeight: 20, color: colors.textSecondary, textAlign: "center", marginTop: 4 },
   metaRow: { flexDirection: "row", alignItems: "center", gap: 10, flexWrap: "wrap", justifyContent: "center" },
   verifiedBadge: {
     backgroundColor: colors.successBg,
@@ -276,7 +359,24 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 4,
   },
+  unverifiedBadge: {
+    backgroundColor: colors.warningBg,
+  },
   verifiedText: { color: colors.success, fontSize: 12, fontWeight: "600" },
+  unverifiedText: { color: colors.warningText },
+  listingsSection: { gap: 10, marginTop: 4, paddingBottom: 12 },
+  listingsTitle: { fontSize: 16, fontWeight: "700", color: colors.textPrimary },
+  listingsEmpty: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: 20,
+    alignItems: "center",
+    gap: 8,
+  },
+  listingsGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+  listingCell: { width: "48.2%" },
   areaRow: { flexDirection: "row", alignItems: "center", gap: 4 },
   areaText: { fontSize: 12.5, color: colors.textSecondary },
   blockedNotice: {
