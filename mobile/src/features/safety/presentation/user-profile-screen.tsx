@@ -1,11 +1,11 @@
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { colors, radius } from "../../../shared/presentation/theme/design-tokens";
 import { AuthButton } from "../../auth/presentation/auth-components";
 import { BottomNavigation } from "../../listings/presentation/bottom-navigation";
 import { HomeIcon } from "../../listings/presentation/home-icon";
-import type { MockSafetyStore } from "../data/mock-safety-store";
+import type { ModerationModel } from "../../moderation/business/moderation";
 
 export type PublicUserTarget = {
   id: string;
@@ -18,7 +18,7 @@ export type PublicUserTarget = {
 
 export function UserProfileScreen({
   user,
-  safetyStore,
+  moderation,
   onBack,
   onChatWithUser,
   onReportUser,
@@ -30,7 +30,7 @@ export function UserProfileScreen({
   unreadChatCount = 0,
 }: {
   user: PublicUserTarget;
-  safetyStore: MockSafetyStore;
+  moderation: ModerationModel;
   onBack(): void;
   onChatWithUser(): void;
   onReportUser(): void;
@@ -41,9 +41,22 @@ export function UserProfileScreen({
   onProfile(): void;
   unreadChatCount?: number;
 }) {
-  const safety = useSyncExternalStore(safetyStore.subscribe, safetyStore.getSnapshot);
-  const blocked = safety.blocked.some(b => b.id === user.id);
+  const state = useSyncExternalStore(moderation.subscribe, moderation.getSnapshot);
+  const blocked = state.blocks.some(b => b.account.id === user.id);
+  const pending = !!state.pendingAccounts[user.id];
   const [blockModalOpen, setBlockModalOpen] = useState(false);
+
+  useEffect(() => {
+    moderation.clearActionError();
+    if (moderation.getSnapshot().blocksStatus === "idle") {
+      void moderation.loadBlocks();
+    }
+  }, [moderation, user.id]);
+
+  async function confirmBlock() {
+    const ok = await moderation.blockUser(user.id);
+    if (ok) setBlockModalOpen(false);
+  }
 
   return (
     <SafeAreaView style={styles.safe} edges={["top", "left", "right", "bottom"]}>
@@ -88,10 +101,19 @@ export function UserProfileScreen({
           )}
         </View>
 
+        {!!state.actionError && (
+          <View style={styles.errorBox}>
+            <Text accessibilityRole="alert" style={styles.errorText}>
+              {state.actionError}
+            </Text>
+          </View>
+        )}
+
         <View style={styles.actionsCard}>
           {!blocked && (
             <Pressable
               accessibilityRole="button"
+              disabled={pending}
               onPress={onChatWithUser}
               style={({ pressed }) => [styles.actionRow, styles.rowDivider, pressed && styles.pressed]}
             >
@@ -103,6 +125,7 @@ export function UserProfileScreen({
 
           <Pressable
             accessibilityRole="button"
+            disabled={pending}
             onPress={onReportUser}
             style={({ pressed }) => [styles.actionRow, styles.rowDivider, pressed && styles.pressed]}
           >
@@ -113,15 +136,21 @@ export function UserProfileScreen({
 
           <Pressable
             accessibilityRole="button"
+            disabled={pending}
             onPress={() => {
-              if (blocked) safetyStore.unblockUser(user.id);
+              moderation.clearActionError();
+              if (blocked) void moderation.unblockUser(user.id);
               else setBlockModalOpen(true);
             }}
             style={({ pressed }) => [styles.actionRow, pressed && styles.pressed]}
           >
             <HomeIcon name="ban" color={colors.danger} size={19} />
             <Text style={[styles.actionLabel, styles.dangerLabel]}>
-              {blocked ? "Bỏ chặn người dùng" : "Chặn người dùng"}
+              {pending
+                ? "Đang cập nhật…"
+                : blocked
+                  ? "Bỏ chặn người dùng"
+                  : "Chặn người dùng"}
             </Text>
             <Text style={styles.chevron}>›</Text>
           </Pressable>
@@ -132,7 +161,9 @@ export function UserProfileScreen({
         visible={blockModalOpen}
         transparent
         animationType="fade"
-        onRequestClose={() => setBlockModalOpen(false)}
+        onRequestClose={() => {
+          if (!pending) setBlockModalOpen(false);
+        }}
       >
         <View style={styles.backdrop}>
           <View style={styles.modalCard}>
@@ -157,22 +188,24 @@ export function UserProfileScreen({
               </View>
             </View>
 
+            {!!state.actionError && (
+              <Text accessibilityRole="alert" style={styles.errorText}>
+                {state.actionError}
+              </Text>
+            )}
+
             <View style={styles.modalActions}>
               <AuthButton
-                label="Chặn người dùng"
+                label={pending ? "Đang chặn…" : "Chặn người dùng"}
+                loading={pending}
                 onPress={() => {
-                  safetyStore.blockUser({
-                    id: user.id,
-                    name: user.name,
-                    initials: user.initials,
-                    school: user.school,
-                  });
-                  setBlockModalOpen(false);
+                  void confirmBlock();
                 }}
               />
               <AuthButton
                 variant="secondary"
                 label="Hủy"
+                disabled={pending}
                 onPress={() => setBlockModalOpen(false)}
               />
             </View>
@@ -254,6 +287,14 @@ const styles = StyleSheet.create({
     width: "100%",
   },
   blockedNoticeText: { color: colors.danger, fontSize: 12.5, textAlign: "center" },
+  errorBox: {
+    backgroundColor: colors.dangerBg,
+    borderWidth: 1,
+    borderColor: colors.dangerBorder,
+    borderRadius: radius.md,
+    padding: 12,
+  },
+  errorText: { color: colors.danger, fontSize: 13, lineHeight: 19 },
   actionsCard: {
     backgroundColor: colors.surface,
     borderRadius: radius.lg,
