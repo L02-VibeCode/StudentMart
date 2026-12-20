@@ -105,7 +105,7 @@ export function createSessionNavigation(auth: AuthCoordinator, listings: Listing
     },
     openListing(id: string) { if (!parseIntent({ action: "contactListing", listingId: id })) return; listingOrigin=publicOrigin(state.route); generation++; update({ route: { name: "listing", listingId: id }, intent: null, resuming: false, message: "" }); },
     openHomeSearch(search:HomeSearchIntent) {
-      if(!search || typeof search.query!=="string" || !["SELL","BUY","EXCHANGE"].includes(search.type) || search.query.length>120
+      if(!search || typeof search.query!=="string" || !["ALL","SELL","BUY","EXCHANGE"].includes(search.type) || search.query.length>120
         || (search.categoryId!==undefined && (typeof search.categoryId!=="string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(search.categoryId)))
         || (search.categoryName!==undefined && (typeof search.categoryName!=="string" || search.categoryName.length>200)))return;
       const intent:HomeSearchIntent={query:search.query.trim(),type:search.type,...(search.categoryId?{categoryId:search.categoryId,categoryName:search.categoryName}: {})};

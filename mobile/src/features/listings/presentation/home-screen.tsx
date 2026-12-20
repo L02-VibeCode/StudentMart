@@ -75,6 +75,7 @@ export function HomeScreen({
 }) {
   const state = useSyncExternalStore(model.subscribe, model.getSnapshot);
   const [allCategories, setAllCategories] = useState(false);
+  const [activeTab, setActiveTab] = useState<"home" | "categories">(showCategories ? "categories" : "home");
   const list = useRef<FlatList<Card>>(null);
   const { width, fontScale } = useWindowDimensions();
   const columns = width < 340 || fontScale >= 1.6 ? 1 : 2;
@@ -87,12 +88,12 @@ export function HomeScreen({
   const search = (category?: HomeCategory) =>
     onSearch({
       query: state.query.trim(),
-      type: state.type,
+      type: "ALL",
       ...(category ? { categoryId: category.id, categoryName: category.name } : {}),
     });
 
   useEffect(() => {
-    if (showCategories) setAllCategories(true);
+    setActiveTab(showCategories ? "categories" : "home");
   }, [showCategories]);
 
   const categories = allCategories ? state.categories : featuredCategories(state.categories);
@@ -326,13 +327,15 @@ export function HomeScreen({
           }
         />
         <BottomNavigation
-          active={allCategories ? "categories" : "home"}
+          active={activeTab}
           onHome={() => {
+            setActiveTab("home");
             setAllCategories(false);
             list.current?.scrollToOffset({ offset: 0, animated: true });
           }}
           onCategories={() => {
-            setAllCategories(true);
+            setActiveTab("categories");
+            setAllCategories(false);
             list.current?.scrollToOffset({ offset: 0, animated: true });
           }}
           onCreate={onCreate}

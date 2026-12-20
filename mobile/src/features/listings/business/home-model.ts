@@ -1,5 +1,5 @@
 export type HomeListingType = "SELL" | "BUY" | "EXCHANGE";
-export type HomeSearchIntent={query:string;type:HomeListingType;categoryId?:string;categoryName?:string};
+export type HomeSearchIntent={query:string;type:HomeListingType|"ALL";categoryId?:string;categoryName?:string};
 export type HomeCategory = { id: string; code: string; name: string };
 /** Internal read-model port, pending the public #48 contract. Not an invented HTTP API. */
 export type PublicListingCard = {

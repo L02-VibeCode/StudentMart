@@ -11,6 +11,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { colors, radius } from "../../../shared/presentation/theme/design-tokens";
+import { featuredCategories } from "../business/home-model";
 import {
   emptySearchFilters,
   filterFields,
@@ -33,7 +34,18 @@ export function FilterScreen({
 }) {
   const state = useSyncExternalStore(model.subscribe, model.getSnapshot);
   const [fields, setFields] = useState<FilterFields>(() => filterFields(state.filters));
+  const [allCategories, setAllCategories] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
+
+  const visibleCategories = (() => {
+    if (allCategories) return state.catalog.categories;
+    const top = featuredCategories(state.catalog.categories);
+    if (fields.categoryId && !top.some(c => c.id === fields.categoryId)) {
+      const selected = state.catalog.categories.find(c => c.id === fields.categoryId);
+      if (selected) return [...top, selected];
+    }
+    return top;
+  })();
 
   useEffect(() => {
     if (model.getSnapshot().catalogStatus === "idle") void model.loadCatalog();
@@ -107,9 +119,21 @@ export function FilterScreen({
           </View>
 
           <View style={styles.section}>
-            <Text style={styles.heading}>Danh mục</Text>
+            <View style={styles.sectionHeader}>
+              <Text style={styles.heading}>Danh mục</Text>
+              {state.catalog.categories.length > 6 && (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: allCategories }}
+                  onPress={() => setAllCategories(!allCategories)}
+                  style={styles.toggleBtn}
+                >
+                  <Text style={styles.orange}>{allCategories ? "Thu gọn" : "Xem tất cả"}</Text>
+                </Pressable>
+              )}
+            </View>
             <View style={styles.chips}>
-              {[{ id: "", name: "Tất cả" }, ...state.catalog.categories].map(category => {
+              {[{ id: "", name: "Tất cả" }, ...visibleCategories].map(category => {
                 const active = (fields.categoryId ?? "") === category.id;
                 return (
                   <Pressable
@@ -254,6 +278,13 @@ const styles = StyleSheet.create({
     paddingBottom: 32,
   },
   section: { gap: 10 },
+  sectionHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  toggleBtn: { minHeight: 34, justifyContent: "center", paddingHorizontal: 4 },
   heading: { color: colors.textPrimary, fontSize: 16, fontWeight: "700" },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   chip: {

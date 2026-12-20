@@ -113,7 +113,11 @@ export class ListingService {
             .addSelect(`to_char(l."createdAt" AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`, "cursor_created_at");
         if (query.q) {
             const search = query.q.replace(/[\\%_]/g, "\\$&");
-            qb.andWhere("(l.title ILIKE :search OR l.description ILIKE :search)", { search: `%${search}%` });
+            const compact = query.q.replace(/\s+/g, "").replace(/[\\%_]/g, "\\$&");
+            qb.andWhere(
+                "(l.title ILIKE :search OR l.description ILIKE :search OR regexp_replace(l.title, '\\s+', '', 'g') ILIKE :compact OR regexp_replace(l.description, '\\s+', '', 'g') ILIKE :compact)",
+                { search: `%${search}%`, compact: `%${compact}%` },
+            );
         }
         if (query.type) qb.andWhere("l.type = :type", { type: query.type });
         if (query.categoryId) qb.andWhere("l.categoryId = :categoryId", { categoryId: query.categoryId });
