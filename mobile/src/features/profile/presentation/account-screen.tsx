@@ -152,8 +152,10 @@ export function AccountScreen({
                     <Text style={styles.name} accessibilityRole="header">
                       {account.displayName}
                     </Text>
-                    <Text style={styles.school}>{details.school}</Text>
-                    <Text style={styles.schoolMeta}>Trường tự khai</Text>
+                    {account.schoolVerification.status === "VERIFIED" &&
+                      !!account.schoolVerification.school?.name && (
+                        <Text style={styles.school}>{account.schoolVerification.school.name}</Text>
+                      )}
                   </View>
                 </View>
 

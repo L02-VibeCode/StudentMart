@@ -118,7 +118,13 @@ export function HomeScreen({
           style={({ pressed }) => [styles.bell, pressed && styles.pressed]}
         >
           <HomeIcon name="bell" color={colors.textPrimary} size={20} />
-          {unreadNotifications > 0 && <View style={styles.bellDot} />}
+          {unreadNotifications > 0 && (
+            <View style={styles.bellBadge}>
+              <Text style={styles.bellBadgeText}>
+                {unreadNotifications > 9 ? "9+" : unreadNotifications}
+              </Text>
+            </View>
+          )}
         </Pressable>
       </View>
 
@@ -382,16 +388,24 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  bellDot: {
+  bellBadge: {
     position: "absolute",
-    top: 8,
-    right: 9,
-    width: 8,
-    height: 8,
-    borderRadius: 4,
+    top: -3,
+    right: -3,
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
     backgroundColor: colors.primary,
     borderWidth: 1.5,
     borderColor: colors.surface,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 4,
+  },
+  bellBadgeText: {
+    color: colors.textOnPrimary,
+    fontSize: 9.5,
+    fontWeight: "700",
   },
   pressed: { opacity: 0.78 },
   search: {

@@ -1,12 +1,51 @@
 import { useEffect, useRef, useState } from "react";
-import { AppState, FlatList, KeyboardAvoidingView, Platform, Pressable, Text, TextInput, View } from "react-native";
+import { AppState, FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { randomUUID } from "expo-crypto";
-import { AuthButton, AuthLayout, styles } from "../../auth/presentation/auth-components";
+import { colors, radius } from "../../../shared/presentation/theme/design-tokens";
+import { AuthButton, styles } from "../../auth/presentation/auth-components";
+import { BottomNavigation } from "../../listings/presentation/bottom-navigation";
 import type { ChatRepository, Conversation, Message } from "../business/chat";
 const errorText = (e: unknown) => e instanceof Error ? e.message : "Chưa tải được dữ liệu. Vui lòng thử lại.";
 
-export function InboxScreen({ repository, onOpen, onBack }: { repository: ChatRepository; onOpen: (id: string) => void; onBack: () => void }) {
+function initialsOf(name: string) {
+  return name.trim().split(/\s+/).slice(0, 2).map(part => part[0]?.toUpperCase() ?? "").join("") || "SM";
+}
+
+function formatInboxTime(iso?: string | null) {
+  if (!iso) return "";
+  const date = new Date(iso);
+  if (!Number.isFinite(date.getTime())) return "";
+  const now = new Date();
+  const sameDay =
+    date.getFullYear() === now.getFullYear() &&
+    date.getMonth() === now.getMonth() &&
+    date.getDate() === now.getDate();
+  if (sameDay) {
+    return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+  }
+  return `${String(date.getDate()).padStart(2, "0")}/${String(date.getMonth() + 1).padStart(2, "0")}`;
+}
+
+export function InboxScreen({
+  repository,
+  onOpen,
+  onBack,
+  onHome,
+  onCategories,
+  onCreate,
+  onProfile,
+  unreadChatCount = 0,
+}: {
+  repository: ChatRepository;
+  onOpen: (id: string) => void;
+  onBack: () => void;
+  onHome?: () => void;
+  onCategories?: () => void;
+  onCreate?: () => void;
+  onProfile?: () => void;
+  unreadChatCount?: number;
+}) {
   const [items, setItems] = useState<Conversation[]>([]);
   const [next, setNext] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -14,27 +53,191 @@ export function InboxScreen({ repository, onOpen, onBack }: { repository: ChatRe
   const alive = useRef(true);
   const loading = useRef(false);
   const generation = useRef(0);
-  async function load(cursor = "") {
+  async function load(cursor = "", silent = false) {
     if (loading.current) return;
     const currentGeneration = generation.current;
-    loading.current = true; setBusy(true); setError("");
+    loading.current = true;
+    if (!silent) {
+      setBusy(true);
+      setError("");
+    }
     try {
       const r = await repository.inbox(cursor);
-      if (alive.current && generation.current === currentGeneration) { setItems(old => cursor ? [...old, ...r.items.filter(x => !old.some(y => y.id === x.id))] : r.items); setNext(r.nextCursor); }
-    } catch (e) { if (alive.current && generation.current === currentGeneration) setError(errorText(e)); }
-    finally { loading.current = false; if (alive.current && generation.current === currentGeneration) setBusy(false); }
+      if (alive.current && generation.current === currentGeneration) {
+        setItems(old => cursor ? [...old, ...r.items.filter(x => !old.some(y => y.id === x.id))] : r.items);
+        setNext(r.nextCursor);
+      }
+    } catch (e) {
+      if (alive.current && generation.current === currentGeneration && !silent) setError(errorText(e));
+    } finally {
+      loading.current = false;
+      if (alive.current && generation.current === currentGeneration && !silent) setBusy(false);
+    }
   }
-  useEffect(() => { alive.current = true; generation.current++; setItems([]); setNext(null); void load(); return () => { alive.current = false; generation.current++; }; }, [repository]);
-  return <SafeAreaView style={styles.safe}><FlatList data={items} keyExtractor={c => c.id} contentContainerStyle={{ padding: 20, gap: 12 }}
-    refreshing={busy} onRefresh={() => { void load(); }}
-    ListHeaderComponent={<View style={{ gap: 12 }}><Text style={styles.title}>Tin nhắn</Text><AuthButton label="Quay lại khám phá" onPress={onBack} />{!!error && <Text style={styles.error} accessibilityRole="alert">{error}</Text>}</View>}
-    ListEmptyComponent={!busy && !error ? <Text style={styles.subtitle}>Chưa có hội thoại. Mở một tin đăng để liên hệ người đăng.</Text> : undefined}
-    ListFooterComponent={next !== null ? <AuthButton label="Tải thêm hội thoại" loading={busy} onPress={() => { void load(next); }} /> : undefined}
-    renderItem={({ item }) => <Pressable accessibilityRole="button" onPress={() => onOpen(item.id)} style={styles.notice}>
-      <Text style={styles.label}>{item.peer.displayName}{item.unread > 0 ? ` · ${item.unread} chưa đọc` : ""}</Text>
-      <Text style={styles.hint}>{item.listing.title}</Text><Text numberOfLines={2}>{item.lastMessage?.body ?? "Chưa có tin nhắn"}</Text>
-    </Pressable>} /></SafeAreaView>;
+  useEffect(() => {
+    alive.current = true;
+    generation.current++;
+    setItems([]);
+    setNext(null);
+    void load();
+    const timer = setInterval(() => {
+      if (AppState.currentState === "active") void load("", true);
+    }, 8000);
+    return () => {
+      alive.current = false;
+      generation.current++;
+      clearInterval(timer);
+    };
+  }, [repository]);
+
+  const totalUnread = Math.max(unreadChatCount, items.reduce((sum, item) => sum + item.unread, 0));
+
+  return (
+    <SafeAreaView edges={["top", "left", "right", "bottom"]} style={inboxStyles.safe}>
+      <View style={inboxStyles.header}>
+        <Text accessibilityRole="header" style={inboxStyles.headerTitle}>
+          Tin nhắn
+        </Text>
+      </View>
+      <FlatList
+        data={items}
+        keyExtractor={c => c.id}
+        contentContainerStyle={inboxStyles.list}
+        refreshing={busy}
+        onRefresh={() => { void load(); }}
+        ListHeaderComponent={
+          error ? (
+            <View style={inboxStyles.errorWrap}>
+              <Text style={styles.error} accessibilityRole="alert">{error}</Text>
+            </View>
+          ) : undefined
+        }
+        ListEmptyComponent={
+          !busy && !error ? (
+            <View style={inboxStyles.empty}>
+              <Text style={inboxStyles.emptyTitle}>Chưa có tin nhắn</Text>
+              <Text style={inboxStyles.emptyText}>
+                Mở một tin đăng bất kỳ rồi bấm Nhắn tin để bắt đầu trò chuyện.
+              </Text>
+            </View>
+          ) : undefined
+        }
+        ListFooterComponent={
+          next !== null ? (
+            <View style={inboxStyles.footer}>
+              <AuthButton label="Tải thêm hội thoại" loading={busy} onPress={() => { void load(next); }} />
+            </View>
+          ) : undefined
+        }
+        renderItem={({ item }) => {
+          const unread = item.unread > 0;
+          return (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => onOpen(item.id)}
+              style={({ pressed }) => [inboxStyles.row, pressed && inboxStyles.pressed]}
+            >
+              <View style={[inboxStyles.avatar, unread && inboxStyles.avatarUnread]}>
+                <Text style={[inboxStyles.avatarText, unread && inboxStyles.avatarTextUnread]}>
+                  {initialsOf(item.peer.displayName)}
+                </Text>
+              </View>
+              <View style={inboxStyles.body}>
+                <View style={inboxStyles.topRow}>
+                  <Text numberOfLines={1} style={[inboxStyles.name, unread && inboxStyles.nameUnread]}>
+                    {item.peer.displayName}
+                  </Text>
+                  <Text style={inboxStyles.time}>{formatInboxTime(item.lastMessage?.createdAt)}</Text>
+                </View>
+                <Text numberOfLines={1} style={inboxStyles.listing}>
+                  {item.listing.title}
+                </Text>
+                <View style={inboxStyles.bottomRow}>
+                  <Text numberOfLines={1} style={[inboxStyles.preview, unread && inboxStyles.previewUnread]}>
+                    {item.lastMessage?.body ?? "Chưa có tin nhắn"}
+                  </Text>
+                  {unread && (
+                    <View style={inboxStyles.badge}>
+                      <Text style={inboxStyles.badgeText}>{item.unread > 99 ? "99+" : item.unread}</Text>
+                    </View>
+                  )}
+                </View>
+              </View>
+            </Pressable>
+          );
+        }}
+      />
+      <BottomNavigation
+        active="chat"
+        onHome={onHome ?? onBack}
+        onCategories={onCategories ?? onBack}
+        onCreate={onCreate ?? onBack}
+        onChat={() => { void load(); }}
+        onProfile={onProfile ?? onBack}
+        unreadChatCount={totalUnread}
+      />
+    </SafeAreaView>
+  );
 }
+
+const inboxStyles = StyleSheet.create({
+  safe: { flex: 1, backgroundColor: colors.bg },
+  header: {
+    paddingHorizontal: 18,
+    paddingVertical: 14,
+    backgroundColor: colors.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.divider,
+  },
+  headerTitle: { fontSize: 22, fontWeight: "700", color: colors.textPrimary },
+  list: { flexGrow: 1 },
+  errorWrap: { padding: 16 },
+  empty: { padding: 32, alignItems: "center", gap: 8 },
+  emptyTitle: { fontSize: 16, fontWeight: "700", color: colors.textPrimary },
+  emptyText: { fontSize: 13.5, color: colors.textSecondary, textAlign: "center", lineHeight: 20 },
+  footer: { padding: 16 },
+  row: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 13,
+    backgroundColor: colors.surface,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.divider,
+  },
+  pressed: { opacity: 0.78 },
+  avatar: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: colors.surfaceMuted,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  avatarUnread: { backgroundColor: colors.primary },
+  avatarText: { fontSize: 15, fontWeight: "700", color: colors.textSecondary },
+  avatarTextUnread: { color: colors.textOnPrimary },
+  body: { flex: 1, gap: 2 },
+  topRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
+  name: { flex: 1, fontSize: 15, fontWeight: "600", color: colors.textPrimary },
+  nameUnread: { fontWeight: "700" },
+  time: { fontSize: 12, color: colors.textMuted },
+  listing: { fontSize: 12.5, color: colors.textSecondary },
+  bottomRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, marginTop: 2 },
+  preview: { flex: 1, fontSize: 13.5, color: colors.textSecondary },
+  previewUnread: { color: colors.textPrimary, fontWeight: "600" },
+  badge: {
+    minWidth: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: colors.primary,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 6,
+  },
+  badgeText: { color: colors.textOnPrimary, fontSize: 11, fontWeight: "700" },
+});
 
 export function ConversationScreen({ id, accountId, repository, onBack }: { id: string; accountId: string; repository: ChatRepository; onBack: () => void }) {
   const [messages, setMessages] = useState<Message[]>([]);

@@ -48,7 +48,12 @@ export function NotificationsScreen({
   const [tab, setTab] = useState<FilterTab>("ALL");
 
   useEffect(() => {
-    if (model.getSnapshot().status === "idle") void model.load();
+    if (model.getSnapshot().status === "idle") {
+      void model.load();
+    } else {
+      void model.refresh();
+    }
+    void model.loadUnreadCount();
   }, [model]);
 
   const visibleItems =

@@ -45,7 +45,7 @@ export function ProfileEditScreen({
 }: Props) {
   const state = useSyncExternalStore(model.subscribe, model.getSnapshot);
   const image = useSyncExternalStore(avatar.subscribe, avatar.getSnapshot);
-  const [openCatalog, setOpenCatalog] = useState<"schools" | "areas" | null>(null);
+  const [openCatalog, setOpenCatalog] = useState<"areas" | null>(null);
 
   function leaveTo(destination: () => void) {
     if (state.busy || image.busy) return;
@@ -77,7 +77,7 @@ export function ProfileEditScreen({
   const errors = model.errors();
   const saving = state.busy || image.busy;
 
-  function toggleCatalog(kind: "schools" | "areas") {
+  function toggleCatalog(kind: "areas") {
     if (openCatalog === kind) {
       setOpenCatalog(null);
       return;
@@ -233,12 +233,6 @@ export function ProfileEditScreen({
                 {(
                   [
                     [
-                      "schools",
-                      "declaredSchoolId",
-                      "Trường (tự khai)",
-                      "Thông tin tự khai, không phải thông tin đã xác thực.",
-                    ],
-                    [
                       "areas",
                       "areaId",
                       "Khu vực",
@@ -253,9 +247,7 @@ export function ProfileEditScreen({
                     selected === null
                       ? "Chưa chọn"
                       : catalog.items.find(item => item.id === selected)?.name ??
-                        (field === "declaredSchoolId"
-                          ? state.original?.declaredSchool?.name
-                          : state.original?.area?.name) ??
+                        state.original?.area?.name ??
                         "Chưa chọn";
                   return (
                     <View key={field} style={styles.formCard}>
@@ -303,9 +295,7 @@ export function ProfileEditScreen({
                           )}
                           {catalog.status === "ready" && catalog.items.length === 0 && (
                             <Text style={styles.emptyCatalog}>
-                              {list === "schools"
-                                ? "Danh mục trường hiện chưa có dữ liệu."
-                                : "Danh mục khu vực hiện chưa có dữ liệu."}
+                              Danh mục khu vực hiện chưa có dữ liệu.
                             </Text>
                           )}
                           {catalog.items.map((item, index) => {

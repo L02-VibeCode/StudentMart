@@ -226,18 +226,25 @@ export default function App() {
       return;
     }
     let cancelled = false;
-    void chat
-      .inbox()
-      .then(page => {
-        if (!cancelled) {
-          setUnreadChatCount(page.items.reduce((sum, item) => sum + item.unread, 0));
-        }
-      })
-      .catch(() => {
-        if (!cancelled) setUnreadChatCount(0);
-      });
+    const syncChatUnread = () => {
+      void chat
+        .inbox()
+        .then(page => {
+          if (!cancelled) {
+            setUnreadChatCount(page.items.reduce((sum, item) => sum + item.unread, 0));
+          }
+        })
+        .catch(() => {
+          /* Keep previous count on transient network error */
+        });
+    };
+    syncChatUnread();
+    const timer = setInterval(() => {
+      if (AppState.currentState === "active") syncChatUnread();
+    }, 8000);
     return () => {
       cancelled = true;
+      clearInterval(timer);
     };
   }, [state.status, state.account?.id, state.epoch, nav.route.name]);
 
@@ -251,7 +258,13 @@ export default function App() {
     const unsub = model.subscribe(sync);
     void model.loadUnreadCount();
     sync();
-    return () => { unsub(); };
+    const timer = setInterval(() => {
+      if (AppState.currentState === "active") void model.loadUnreadCount();
+    }, 8000);
+    return () => {
+      unsub();
+      clearInterval(timer);
+    };
   }, [state.status, state.account?.id, state.epoch, nav.route.name]);
 
   useEffect(() => { void auth.restore(); }, []);
@@ -431,7 +444,19 @@ export default function App() {
       </AuthLayout>
     );
   } else if (route.name === "inbox" && state.status === "authenticated" && state.account) {
-    screen = <InboxScreen key={`${state.account.id}:${state.epoch}`} repository={chat} onOpen={navigation.conversation} onBack={navigation.browse} />;
+    screen = (
+      <InboxScreen
+        key={`${state.account.id}:${state.epoch}`}
+        repository={chat}
+        onOpen={navigation.conversation}
+        onBack={navigation.browse}
+        onHome={goHome}
+        onCategories={goCategories}
+        onCreate={goCreate}
+        onProfile={goProfile}
+        unreadChatCount={unreadChatCount}
+      />
+    );
   } else if (route.name === "conversation" && state.status === "authenticated" && state.account) {
     screen = <ConversationScreen key={`${state.account.id}:${state.epoch}:${route.conversationId}`} id={route.conversationId} accountId={state.account.id} repository={chat} onBack={navigation.inbox} />;
   } else if (route.name === "profile" && state.status === "authenticated" && state.account) {
