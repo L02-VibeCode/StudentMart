@@ -438,9 +438,8 @@ export default function App() {
     screen = <AuthRecoveryScreen state={state} auth={auth} onBrowse={goHome} />;
   } else if (nav.resuming) {
     screen = (
-      <AuthLayout title="Đang xác nhận quyền truy cập" subtitle="Kiểm tra lại phiên và ngữ cảnh trước khi tiếp tục.">
+      <AuthLayout title="Đang xác nhận quyền truy cập" subtitle="Kiểm tra lại phiên và ngữ cảnh trước khi tiếp tục." onBack={navigation.cancelLogin}>
         <ActivityIndicator />
-        <AuthButton variant="secondary" label="Hủy, quay lại" onPress={navigation.cancelLogin} />
       </AuthLayout>
     );
   } else if (route.name === "inbox" && state.status === "authenticated" && state.account) {
@@ -500,9 +499,8 @@ export default function App() {
     );
   } else if (route.name === "listing-media" && state.status === "authenticated") {
     screen = (
-      <AuthLayout title="Chuẩn bị ảnh tin đăng" subtitle="Ảnh tải lên được giữ tối đa 24 giờ khi chưa gắn tin.">
+      <AuthLayout title="Chuẩn bị ảnh tin đăng" subtitle="Ảnh tải lên được giữ tối đa 24 giờ khi chưa gắn tin." onBack={goProfile}>
         <ListingMediaPicker model={listingMedia} />
-        <AuthButton label="Quay về hồ sơ" onPress={goProfile} />
       </AuthLayout>
     );
   } else if (route.name === "profile-edit" && state.status === "authenticated") {

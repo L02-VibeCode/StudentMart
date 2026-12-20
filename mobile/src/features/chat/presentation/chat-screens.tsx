@@ -5,6 +5,7 @@ import { randomUUID } from "expo-crypto";
 import { colors, radius } from "../../../shared/presentation/theme/design-tokens";
 import { AuthButton, styles } from "../../auth/presentation/auth-components";
 import { BottomNavigation } from "../../listings/presentation/bottom-navigation";
+import { HomeIcon } from "../../listings/presentation/home-icon";
 import type { ChatRepository, Conversation, Message } from "../business/chat";
 const errorText = (e: unknown) => e instanceof Error ? e.message : "Chưa tải được dữ liệu. Vui lòng thử lại.";
 
@@ -329,22 +330,221 @@ export function ConversationScreen({ id, accountId, repository, onBack }: { id: 
     } catch (e) { if (alive.current) setError(errorText(e)); }
     finally { sendLock.current = false; if (alive.current) setSending(false); }
   }
-  return <SafeAreaView style={styles.safe}><KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : "height"}>
-    <View style={{ padding: 16, gap: 8 }}><Text style={styles.title}>{detail?.peer ?? "Đang tải hội thoại…"}</Text>{detail && <Text style={styles.hint}>{detail.listing}</Text>}{!!error && !pending && <AuthButton label="Tải lại hội thoại" onPress={() => { void retryConversation(); }} />}<AuthButton label="Về hộp thư" onPress={onBack} /></View>
-    <FlatList ref={list} data={messages} keyExtractor={m => m.id} style={styles.flex} contentContainerStyle={{ padding: 16, gap: 10 }}
-      onScroll={event => { const n = event.nativeEvent; followLatest.current = n.contentSize.height - n.layoutMeasurement.height - n.contentOffset.y < 100; }}
-      scrollEventThrottle={100} onContentSizeChange={() => { if (followLatest.current) list.current?.scrollToEnd({ animated: false }); }}
-      ListHeaderComponent={next ? <AuthButton label="Tin nhắn cũ hơn" loading={loading} onPress={() => { void load(next); }} /> : undefined}
-      ListEmptyComponent={<Text style={styles.hint}>{loading ? "Đang tải…" : "Chưa có tin nhắn. Hãy chào người bạn muốn giao dịch."}</Text>}
-      renderItem={({ item }) => <View style={{ alignSelf: item.senderId === accountId ? "flex-end" : "flex-start", maxWidth: "88%", padding: 12, borderRadius: 12, backgroundColor: item.senderId === accountId ? "#FCE4D0" : "#EFF2F5" }}>
-        <Text selectable style={styles.label}>{item.body}</Text><Text style={styles.hint}>{new Date(item.createdAt).toLocaleString("vi-VN")}</Text>
-      </View>} />
-    <View style={{ padding: 16, gap: 10 }}>{!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
-      {!!detail && !detail.canSend && <Text style={styles.hint}>Hiện tại bạn chưa thể gửi thêm tin nhắn trong hội thoại này.</Text>}
-      {!!pending && !sending && <Text style={styles.hint}>Chưa xác nhận đã gửi. Thử lại sẽ dùng cùng lần gửi để tránh trùng tin.</Text>}
-      <TextInput accessibilityLabel="Nội dung tin nhắn" placeholder="Nhập tin nhắn…" value={pending?.body ?? text} onChangeText={setText}
-        editable={!pending && !sending && detail?.canSend === true} multiline maxLength={2000} style={[styles.input, { flex: 0, maxHeight: 120, borderWidth: 1, borderColor: "#CCC", borderRadius: 10 }]} />
-      <AuthButton label={pending ? "Thử gửi lại" : "Gửi"} loading={sending} disabled={!pending && (detail?.canSend !== true || !text.trim())} onPress={() => { void send(); }} />
-    </View>
-  </KeyboardAvoidingView></SafeAreaView>;
+  return (
+    <SafeAreaView edges={["top", "left", "right", "bottom"]} style={chatStyles.safe}>
+      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : "height"}>
+        <View style={chatStyles.header}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Quay lại hộp thư"
+            onPress={onBack}
+            hitSlop={8}
+            style={({ pressed }) => [chatStyles.backBtn, pressed && chatStyles.pressed]}
+          >
+            <Text style={chatStyles.backArrow}>←</Text>
+          </Pressable>
+          <View style={chatStyles.headerAvatar}>
+            <Text style={chatStyles.headerAvatarText}>
+              {detail ? initialsOf(detail.peer) : "…"}
+            </Text>
+          </View>
+          <View style={chatStyles.headerInfo}>
+            <Text numberOfLines={1} style={chatStyles.headerName}>
+              {detail?.peer ?? "Đang tải hội thoại…"}
+            </Text>
+            {!!detail && (
+              <Text numberOfLines={1} style={chatStyles.headerListing}>
+                {detail.listing}
+              </Text>
+            )}
+          </View>
+          {!!error && !pending && (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => { void retryConversation(); }}
+              style={chatStyles.retryPill}
+            >
+              <Text style={chatStyles.retryPillText}>Thử lại</Text>
+            </Pressable>
+          )}
+        </View>
+
+        <FlatList
+          ref={list}
+          data={messages}
+          keyExtractor={m => m.id}
+          style={styles.flex}
+          contentContainerStyle={chatStyles.messagesList}
+          onScroll={event => {
+            const n = event.nativeEvent;
+            followLatest.current = n.contentSize.height - n.layoutMeasurement.height - n.contentOffset.y < 100;
+          }}
+          scrollEventThrottle={100}
+          onContentSizeChange={() => {
+            if (followLatest.current) list.current?.scrollToEnd({ animated: false });
+          }}
+          ListHeaderComponent={
+            next ? (
+              <Pressable
+                accessibilityRole="button"
+                disabled={loading}
+                onPress={() => { void load(next); }}
+                style={({ pressed }) => [chatStyles.olderPill, pressed && chatStyles.pressed]}
+              >
+                <Text style={chatStyles.olderPillText}>
+                  {loading ? "Đang tải…" : "Xem tin nhắn cũ hơn"}
+                </Text>
+              </Pressable>
+            ) : undefined
+          }
+          ListEmptyComponent={
+            <Text style={chatStyles.emptyText}>
+              {loading ? "Đang tải tin nhắn…" : "Chưa có tin nhắn. Hãy chào người bạn muốn giao dịch."}
+            </Text>
+          }
+          renderItem={({ item }) => {
+            const mine = item.senderId === accountId;
+            return (
+              <View style={[chatStyles.bubbleWrap, mine ? chatStyles.bubbleMineWrap : chatStyles.bubblePeerWrap]}>
+                <View style={[chatStyles.bubble, mine ? chatStyles.bubbleMine : chatStyles.bubblePeer]}>
+                  <Text selectable style={chatStyles.bubbleText}>{item.body}</Text>
+                </View>
+                <Text style={chatStyles.bubbleTime}>{formatInboxTime(item.createdAt)}</Text>
+              </View>
+            );
+          }}
+        />
+
+        <View style={chatStyles.composerWrap}>
+          {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
+          {!!detail && !detail.canSend && (
+            <Text style={styles.hint}>Hiện tại bạn chưa thể gửi thêm tin nhắn trong hội thoại này.</Text>
+          )}
+          {!!pending && !sending && (
+            <Text style={styles.hint}>Chưa xác nhận đã gửi. Bấm nút gửi để thử lại.</Text>
+          )}
+          <View style={chatStyles.composerRow}>
+            <TextInput
+              accessibilityLabel="Nội dung tin nhắn"
+              placeholder="Nhập tin nhắn..."
+              placeholderTextColor={colors.textMuted}
+              value={pending?.body ?? text}
+              onChangeText={setText}
+              editable={!pending && !sending && detail?.canSend === true}
+              multiline
+              maxLength={2000}
+              style={chatStyles.composerInput}
+            />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={pending ? "Thử gửi lại" : "Gửi tin nhắn"}
+              disabled={sending || (!pending && (detail?.canSend !== true || !text.trim()))}
+              onPress={() => { void send(); }}
+              style={({ pressed }) => [
+                chatStyles.sendBtn,
+                (sending || (!pending && (detail?.canSend !== true || !text.trim()))) && chatStyles.sendBtnDisabled,
+                pressed && chatStyles.pressed,
+              ]}
+            >
+              <HomeIcon name="send" color={colors.textOnPrimary} size={19} />
+            </Pressable>
+          </View>
+        </View>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
+  );
 }
+
+const chatStyles = StyleSheet.create({
+  safe: { flex: 1, backgroundColor: colors.bg },
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    backgroundColor: colors.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.divider,
+  },
+  backBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  backArrow: { fontSize: 22, color: colors.textPrimary, fontWeight: "600" },
+  pressed: { opacity: 0.72 },
+  headerAvatar: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: colors.primarySoft,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  headerAvatarText: { fontSize: 13.5, fontWeight: "700", color: colors.primaryText },
+  headerInfo: { flex: 1, gap: 1 },
+  headerName: { fontSize: 16, fontWeight: "700", color: colors.textPrimary },
+  headerListing: { fontSize: 12, color: colors.textSecondary },
+  retryPill: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: radius.pill,
+    backgroundColor: colors.primarySoft,
+  },
+  retryPillText: { fontSize: 12.5, fontWeight: "700", color: colors.primary },
+  messagesList: { padding: 16, gap: 10, flexGrow: 1 },
+  olderPill: {
+    alignSelf: "center",
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: radius.pill,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    marginBottom: 8,
+  },
+  olderPillText: { fontSize: 12.5, fontWeight: "600", color: colors.primary },
+  emptyText: { textAlign: "center", color: colors.textSecondary, fontSize: 13.5, marginTop: 24 },
+  bubbleWrap: { maxWidth: "82%", gap: 3 },
+  bubbleMineWrap: { alignSelf: "flex-end", alignItems: "flex-end" },
+  bubblePeerWrap: { alignSelf: "flex-start", alignItems: "flex-start" },
+  bubble: { paddingHorizontal: 14, paddingVertical: 10, borderRadius: 16 },
+  bubbleMine: { backgroundColor: colors.primarySoft, borderBottomRightRadius: 4 },
+  bubblePeer: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderBottomLeftRadius: 4 },
+  bubbleText: { fontSize: 14.5, lineHeight: 20, color: colors.textPrimary },
+  bubbleTime: { fontSize: 11, color: colors.textMuted, paddingHorizontal: 4 },
+  composerWrap: {
+    backgroundColor: colors.surface,
+    borderTopWidth: 1,
+    borderTopColor: colors.divider,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    gap: 6,
+  },
+  composerRow: { flexDirection: "row", alignItems: "flex-end", gap: 10 },
+  composerInput: {
+    flex: 1,
+    minHeight: 42,
+    maxHeight: 110,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 21,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    backgroundColor: colors.bg,
+    fontSize: 14.5,
+    color: colors.textPrimary,
+  },
+  sendBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: colors.primary,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  sendBtnDisabled: { opacity: 0.45 },
+});

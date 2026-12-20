@@ -128,17 +128,18 @@ export function CatalogSelector({
             behavior={Platform.OS === "ios" ? "padding" : undefined}
           >
             <View style={styles.header}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Quay lại từ chọn ${label.toLocaleLowerCase("vi")}`}
+                onPress={close}
+                hitSlop={8}
+                style={({ pressed }) => [styles.backBtn, pressed && styles.pressed]}
+              >
+                <Text style={styles.backArrow}>←</Text>
+              </Pressable>
               <Text accessibilityRole="header" style={styles.title}>
                 Chọn {label.toLocaleLowerCase("vi")}
               </Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`Đóng chọn ${label.toLocaleLowerCase("vi")}`}
-                onPress={close}
-                style={styles.close}
-              >
-                <Text style={styles.link}>Đóng</Text>
-              </Pressable>
             </View>
             <TextInput
               accessibilityLabel={`Tìm ${label.toLocaleLowerCase("vi")}`}
@@ -216,14 +217,22 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 20,
+    paddingHorizontal: 14,
     paddingVertical: 12,
     borderBottomWidth: 1,
     borderBottomColor: colors.divider,
-    gap: 8,
+    gap: 10,
   },
+  backBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  backArrow: { fontSize: 22, color: colors.textPrimary, fontWeight: "600" },
+  pressed: { opacity: 0.72 },
   title: { flex: 1, fontSize: 19, fontWeight: "700", color: colors.textPrimary },
-  close: { minHeight: 40, paddingHorizontal: 10, justifyContent: "center" },
   search: {
     minHeight: 46,
     marginHorizontal: 20,
