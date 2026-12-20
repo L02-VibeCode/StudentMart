@@ -27,6 +27,7 @@ export function NotificationsScreen({
   model,
   onBack,
   onOpenConversation,
+  onOpenListing,
   onHome,
   onCategories,
   onCreate,
@@ -37,6 +38,7 @@ export function NotificationsScreen({
   model: NotificationsModel;
   onBack(): void;
   onOpenConversation(conversationId: string): void;
+  onOpenListing?: (listingId: string) => void;
   onHome?: () => void;
   onCategories?: () => void;
   onCreate?: () => void;
@@ -66,14 +68,24 @@ export function NotificationsScreen({
   async function open(item: AppNotification) {
     try {
       const confirmed = item.read ? item : await model.markRead(item.id);
-      if (!confirmed.conversationId) {
-        Alert.alert(
-          "Không mở được nội dung",
-          "Thông báo không có liên kết hội thoại hợp lệ. Danh sách vẫn hiển thị theo trạng thái đã lưu.",
-        );
+      if (confirmed.category === "MESSAGE") {
+        if (!confirmed.conversationId) {
+          Alert.alert(
+            "Không mở được nội dung",
+            "Thông báo không có liên kết hội thoại hợp lệ. Danh sách vẫn hiển thị theo trạng thái đã lưu.",
+          );
+          return;
+        }
+        onOpenConversation(confirmed.conversationId);
         return;
       }
-      onOpenConversation(confirmed.conversationId);
+      if (confirmed.category === "LISTING" && confirmed.listingId && onOpenListing) {
+        onOpenListing(confirmed.listingId);
+        return;
+      }
+      if (confirmed.category === "ACCOUNT" && onProfile) {
+        onProfile();
+      }
     } catch {
       /* The row shows the server-safe error and retry action. */
     }
@@ -284,12 +296,33 @@ function NotificationRow({
   onRetry(): void;
 }) {
   const title =
-    item.type === "NEW_MESSAGE"
+    item.title ??
+    (item.type === "NEW_MESSAGE"
       ? `${item.actorName ?? "Có người dùng"} đã gửi tin nhắn mới`
-      : "Bạn có thông báo mới";
-  const body = item.listingTitle
-    ? `Tin đăng: ${item.listingTitle}`
-    : "Nội dung liên quan không còn sẵn có";
+      : item.type === "LISTING_CREATED"
+        ? "Tin đăng đã được hiển thị"
+        : item.type === "LISTING_UPDATED"
+          ? "Tin đăng đã được cập nhật"
+          : item.type === "LISTING_CLOSED"
+            ? "Tin đăng đã được đóng"
+            : item.type === "LISTING_COMPLETED"
+              ? "Tin đăng đã hoàn tất"
+              : item.type === "LISTING_REMOVED"
+                ? "Tin đăng đã được gỡ"
+                : item.type === "PROFILE_UPDATED"
+                  ? "Hồ sơ đã được cập nhật"
+                  : item.type === "AVATAR_UPDATED"
+                    ? "Ảnh đại diện đã được cập nhật"
+                    : item.type === "SCHOOL_VERIFIED"
+                      ? "Xác thực email trường thành công"
+                      : "Bạn có thông báo mới");
+  const body =
+    item.body ??
+    (item.listingTitle
+      ? `Tin đăng: ${item.listingTitle}`
+      : item.category === "ACCOUNT"
+        ? "Thông tin tài khoản của bạn vừa được cập nhật."
+        : "Nội dung liên quan không còn sẵn có");
   const spoken = `${title}${item.listingTitle ? `, tin đăng ${item.listingTitle}` : ""}, ${formatNotificationTime(item.createdAt)}, ${item.read ? "đã đọc" : "chưa đọc"}`;
 
   return (

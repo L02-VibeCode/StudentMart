@@ -1,8 +1,15 @@
-import { Body, Controller, Get, Header, HttpCode, Inject, Param, Post, Query } from "@nestjs/common";
+import { Body, Controller, Delete, Get, Header, HttpCode, Inject, Param, Post, Query } from "@nestjs/common";
 import type { SessionActor } from "../../auth/business/session-actor";
 import { CurrentActor } from "../../auth/presentation/access.decorators";
 import { NotificationService } from "../business/notification.service";
-import { emptySchema, notificationParamsSchema, notificationQuerySchema, readAllSchema } from "./notification-validation";
+import {
+  emptySchema,
+  notificationParamsSchema,
+  notificationQuerySchema,
+  readAllSchema,
+  registerPushTokenSchema,
+  unregisterPushTokenSchema,
+} from "./notification-validation";
 
 @Controller("api/v1/notifications")
 export class NotificationController {
@@ -37,5 +44,23 @@ export class NotificationController {
   readAll(@CurrentActor() actor: SessionActor, @Body() body: unknown, @Query() query: unknown) {
     emptySchema.parse(query);
     return this.notifications.readAll(actor.account.id, readAllSchema.parse(body).category);
+  }
+
+  @Post("push-tokens")
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  registerPushToken(@CurrentActor() actor: SessionActor, @Body() body: unknown, @Query() query: unknown) {
+    emptySchema.parse(query);
+    const parsed = registerPushTokenSchema.parse(body);
+    return this.notifications.registerPushToken(actor.account.id, parsed.token, parsed.platform);
+  }
+
+  @Delete("push-tokens")
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  unregisterPushToken(@CurrentActor() actor: SessionActor, @Body() body: unknown, @Query() query: unknown) {
+    emptySchema.parse(query);
+    const parsed = unregisterPushTokenSchema.parse(body);
+    return this.notifications.unregisterPushToken(actor.account.id, parsed.token);
   }
 }

@@ -6,6 +6,7 @@ import { ListingMediaService } from "./listing-media.service";
 import { Account } from "../../accounts/business/account.entity";
 import { Area } from "../../accounts/business/catalog.entity";
 import { AuthError } from "../../auth/business/auth-errors";
+import { recordNotification, sendExpoPush } from "../../notifications/business/notification-publisher";
 import type { CreateListingInput, PublicListingQuery, UpdateListingInput } from "../presentation/listing-validation";
 function canonical(v: unknown): string {
     if (v === null || typeof v !== "object")
@@ -298,8 +299,33 @@ export class ListingService {
     private async lookups(m: EntityManager, input: CreateListingInput) { if (!await m.getRepository(ListingCategory).existsBy({ id: input.categoryId }) || !await m.getRepository(Area).existsBy({ id: input.areaId }))
         throw new AuthError(400, "VALIDATION_ERROR"); }
     private fields(input: CreateListingInput) { return { title: input.title, description: input.description, categoryId: input.categoryId, areaId: input.areaId, price: input.type === "SELL" ? input.price : null, budget: input.type === "BUY" ? input.budget : null, condition: input.type !== "BUY" ? input.condition : null, exchangeWanted: input.type === "EXCHANGE" ? input.exchangeWanted : null }; }
-    async create(actorId: string, key: string, input: CreateListingInput) { return this.mutate(actorId, key, "CREATE", "POST:/listings", input, async (m) => { await this.lookups(m, input); const row = await m.getRepository(Listing).save(m.getRepository(Listing).create({ ...this.fields(input), ownerId: actorId, type: input.type, status: "OPEN", completion: null, removalActor: null, priorStatus: null, version: 1 })); await this.media.attach(m, actorId, input.mediaIds, row.id); for (const [position, mediaId] of input.mediaIds.entries())
-        await m.getRepository(ListingImage).save({ listingId: row.id, mediaId, position }); return this.read(actorId, row.id, m); }); }
+    async create(actorId: string, key: string, input: CreateListingInput) {
+        const result = await this.mutate(actorId, key, "CREATE", "POST:/listings", input, async (m) => {
+            await this.lookups(m, input);
+            const row = await m.getRepository(Listing).save(m.getRepository(Listing).create({ ...this.fields(input), ownerId: actorId, type: input.type, status: "OPEN", completion: null, removalActor: null, priorStatus: null, version: 1 }));
+            await this.media.attach(m, actorId, input.mediaIds, row.id);
+            for (const [position, mediaId] of input.mediaIds.entries())
+                await m.getRepository(ListingImage).save({ listingId: row.id, mediaId, position });
+            await recordNotification(m, {
+                recipientId: actorId,
+                type: "LISTING_CREATED",
+                category: "LISTING",
+                listingId: row.id,
+                title: "Tin đăng đã được hiển thị",
+                body: `Tin "${row.title}" của bạn đã được đăng thành công.`,
+            });
+            return this.read(actorId, row.id, m);
+        });
+        if (!result.replayed) {
+            const listing = result.listing as { id: string; title: string };
+            void sendExpoPush(this.source, actorId, {
+                title: "Tin đăng đã được hiển thị",
+                body: `Tin "${listing.title}" của bạn đã được đăng thành công.`,
+                data: { category: "LISTING", type: "LISTING_CREATED", listingId: listing.id },
+            });
+        }
+        return result;
+    }
     private async editable(m: EntityManager, actorId: string, id: string, version: number) { const row = await m.getRepository(Listing).findOne({ where: { id, ownerId: actorId }, lock: { mode: "pessimistic_write" } }); if (!row)
         throw new AuthError(404, "NOT_FOUND"); if (row.version !== version)
         throw new AuthError(409, "VERSION_CONFLICT"); return row; }
@@ -320,8 +346,24 @@ export class ListingService {
             for (const [position, mediaId] of input.mediaIds.entries())
                 await m.getRepository(ListingImage).save({ listingId: id, mediaId, position });
             await m.getRepository(Listing).update(id, { ...this.fields(input), version: row.version + 1 });
+            await recordNotification(m, {
+                recipientId: actorId,
+                type: "LISTING_UPDATED",
+                category: "LISTING",
+                listingId: id,
+                title: "Tin đăng đã được cập nhật",
+                body: `Các thay đổi trên tin "${input.title}" đã được lưu.`,
+            });
             return this.read(actorId, id, m);
         });
+        if (!result.replayed) {
+            const listing = result.listing as { id: string; title: string };
+            void sendExpoPush(this.source, actorId, {
+                title: "Tin đăng đã được cập nhật",
+                body: `Các thay đổi trên tin "${listing.title}" đã được lưu.`,
+                data: { category: "LISTING", type: "LISTING_UPDATED", listingId: id },
+            });
+        }
         // Cleanup only after the listing transaction has committed. Provider failure cannot undo saved data.
         try { await this.cleanupDetached(actorId); } catch { /* Durable cleanup intents remain for the operator retry command. */ }
         return result;
@@ -332,14 +374,40 @@ export class ListingService {
         action: "COMPLETE" | "CLOSE" | "REMOVE";
         expectedVersion: number;
     }) {
-        return this.mutate(actorId, key, "TRANSITION", "POST:/me/listings/" + id + "/transitions", input, async (m) => {
+        const result = await this.mutate(actorId, key, "TRANSITION", "POST:/me/listings/" + id + "/transitions", input, async (m) => {
             const row = await this.editable(m, actorId, id, input.expectedVersion);
             if (row.status === "REMOVED" || (row.status !== "OPEN" && input.action !== "REMOVE"))
                 throw new AuthError(409, "INVALID_TRANSITION");
             const status = input.action === "COMPLETE" ? "COMPLETED" : input.action === "CLOSE" ? "CLOSED" : "REMOVED";
             const completion = input.action === "COMPLETE" ? row.type === "SELL" ? "SOLD" : row.type === "BUY" ? "FOUND" : "EXCHANGED" : null;
             await m.getRepository(Listing).update(id, { status, completion, removalActor: input.action === "REMOVE" ? "OWNER" : null, priorStatus: input.action === "REMOVE" ? row.status : null, version: row.version + 1 });
+            const notifType = input.action === "COMPLETE" ? "LISTING_COMPLETED" : input.action === "CLOSE" ? "LISTING_CLOSED" : "LISTING_REMOVED";
+            const notifTitle = input.action === "COMPLETE" ? "Tin đăng đã hoàn tất" : input.action === "CLOSE" ? "Tin đăng đã được đóng" : "Tin đăng đã được gỡ";
+            const notifBody = input.action === "COMPLETE"
+                ? `Tin "${row.title}" đã chuyển sang trạng thái hoàn tất.`
+                : input.action === "CLOSE"
+                    ? `Tin "${row.title}" đã tạm ẩn khỏi danh sách hiển thị.`
+                    : `Tin "${row.title}" đã được gỡ khỏi danh sách công khai.`;
+            await recordNotification(m, {
+                recipientId: actorId,
+                type: notifType,
+                category: "LISTING",
+                listingId: id,
+                title: notifTitle,
+                body: notifBody,
+            });
             return this.read(actorId, id, m);
         });
+        if (!result.replayed) {
+            const listing = result.listing as { id: string; title: string };
+            const notifType = input.action === "COMPLETE" ? "LISTING_COMPLETED" : input.action === "CLOSE" ? "LISTING_CLOSED" : "LISTING_REMOVED";
+            const notifTitle = input.action === "COMPLETE" ? "Tin đăng đã hoàn tất" : input.action === "CLOSE" ? "Tin đăng đã được đóng" : "Tin đăng đã được gỡ";
+            void sendExpoPush(this.source, actorId, {
+                title: notifTitle,
+                body: `Tin "${listing.title}" đã được cập nhật trạng thái.`,
+                data: { category: "LISTING", type: notifType, listingId: id },
+            });
+        }
+        return result;
     }
 }

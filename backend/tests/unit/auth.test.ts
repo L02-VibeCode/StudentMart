@@ -88,6 +88,7 @@ it("requires a secret and returns safe HTTP errors for invalid login and bearer 
       "/api/v1/me/school-verification/challenges",
       "/api/v1/me/school-verification/verify",
       "/api/v1/notifications",
+      "/api/v1/notifications/push-tokens",
       "/api/v1/notifications/read-all",
       "/api/v1/notifications/unread-count",
       "/api/v1/notifications/{notificationId}/read",

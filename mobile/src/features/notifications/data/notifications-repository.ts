@@ -34,6 +34,8 @@ export function parseNotification(value: unknown): AppNotification {
     listingId,
     listingTitle: listing && typeof listing.title === "string" && listing.title.trim() ? listing.title.trim() : null,
     thumbnailUrl: safeUri(listing?.thumbnailUrl),
+    ...(typeof value.title === "string" && value.title.trim() ? { title: value.title.trim() } : {}),
+    ...(typeof value.body === "string" && value.body.trim() ? { body: value.body.trim() } : {}),
   };
 }
 
@@ -64,7 +66,7 @@ export function parseUnreadCounts(value: unknown): UnreadNotificationCounts {
 
 export function createNotificationsRepository(origin: string, auth: AuthCoordinator, request: typeof fetch = fetch): NotificationsRepository {
   const base = origin.replace(/\/+$/, "");
-  async function send(path: string, method: "GET" | "POST", token: string, signal: AbortSignal, payload?: unknown) {
+  async function send(path: string, method: "GET" | "POST" | "DELETE", token: string, signal: AbortSignal, payload?: unknown) {
     const controller = new AbortController();
     const abort = () => controller.abort();
     if (signal.aborted) abort();
@@ -115,6 +117,16 @@ export function createNotificationsRepository(origin: string, auth: AuthCoordina
         const body = await send("/notifications/read-all", "POST", token, signal, cat ? { category: cat } : {});
         if (!isRecord(body) || typeof body.updated !== "number" || body.updated < 0) invalid();
         return { updated: body.updated };
+      });
+    },
+    registerPushToken(pushToken, platform) {
+      return auth.runPrivate(async (token, signal) => {
+        await send("/notifications/push-tokens", "POST", token, signal, { token: pushToken, platform });
+      });
+    },
+    unregisterPushToken(pushToken) {
+      return auth.runPrivate(async (token, signal) => {
+        await send("/notifications/push-tokens", "DELETE", token, signal, { token: pushToken });
       });
     },
   };

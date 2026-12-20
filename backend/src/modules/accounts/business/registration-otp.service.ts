@@ -2,6 +2,7 @@ import { randomBytes, randomUUID, scrypt } from "node:crypto";
 import { DataSource, QueryFailedError } from "typeorm";
 import { z } from "zod";
 import { AuthError } from "../../auth/business/auth-errors";
+import { recordNotification } from "../../notifications/business/notification-publisher";
 import type { EmailSender } from "../../verification/business/email-sender";
 import { candidateSchoolDomains, expired, generateOtp, maskedEmail, OTP, OtpMac } from "../../verification/business/otp";
 import { SchoolEmailDomain, SchoolEmailVerification } from "../../verification/business/school-email.entity";
@@ -230,6 +231,13 @@ export class RegistrationOtpService {
           emailVersion: 1,
           schoolId: matchedDomain.schoolId,
           verifiedAt: current,
+        });
+        await recordNotification(manager, {
+          recipientId: saved.id,
+          type: "SCHOOL_VERIFIED",
+          category: "ACCOUNT",
+          title: "Xác thực email trường thành công",
+          body: `Tài khoản đã được xác thực tự động thuộc ${matchedDomain.school.name}.`,
         });
         verifiedSchool = { id: matchedDomain.school.id, name: matchedDomain.school.name };
         verifiedAt = current;
