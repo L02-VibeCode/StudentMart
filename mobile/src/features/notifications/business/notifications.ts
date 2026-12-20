@@ -16,9 +16,15 @@ export type AppNotification = {
   thumbnailUrl: string | null;
 };
 export type NotificationPage = { items: AppNotification[]; nextCursor: string | null };
+export type UnreadNotificationCounts = {
+  total: number;
+  byCategory: Record<NotificationCategory, number>;
+};
 export interface NotificationsRepository {
   list(cursor: string | null): Promise<NotificationPage>;
   markRead(id: string): Promise<AppNotification>;
+  unreadCount?(): Promise<UnreadNotificationCounts>;
+  readAll?(category?: NotificationCategory): Promise<{ updated: number }>;
 }
 export type NotificationState = {
   status: "idle" | "loading" | "ready" | "error";
@@ -30,6 +36,10 @@ export type NotificationState = {
   pageError: string | null;
   pending: Readonly<Record<string, boolean>>;
   actionErrors: Readonly<Record<string, string>>;
+  unreadTotal: number;
+  unreadByCategory: Readonly<Record<NotificationCategory, number>>;
+  markingAll: boolean;
+  markAllError: string | null;
 };
 
 function safeMessage(error: unknown, fallback: string) {
@@ -53,8 +63,11 @@ export function createNotificationsModel(repository: NotificationsRepository) {
   let state: NotificationState = {
     status: "idle", items: [], nextCursor: null, refreshing: false, loadingMore: false,
     loadError: null, pageError: null, pending: {}, actionErrors: {},
+    unreadTotal: 0, unreadByCategory: { MESSAGE: 0, LISTING: 0, ACCOUNT: 0 },
+    markingAll: false, markAllError: null,
   };
   let generation = 0;
+  let unreadGeneration = 0;
   let disposed = false;
   const listeners = new Set<() => void>();
   const update = (next: Partial<NotificationState>) => {
@@ -115,6 +128,53 @@ export function createNotificationsModel(repository: NotificationsRepository) {
     }
   }
 
+  async function loadUnreadCount() {
+    if (disposed || !repository.unreadCount) return;
+    const attempt = ++unreadGeneration;
+    try {
+      const counts = await repository.unreadCount();
+      if (disposed || attempt !== unreadGeneration) return;
+      update({ unreadTotal: counts.total, unreadByCategory: counts.byCategory });
+    } catch {
+      /* Keep last known unread count on background refresh errors. */
+    }
+  }
+
+  async function markAllRead(category?: NotificationCategory) {
+    if (disposed || state.markingAll || !repository.readAll) return false;
+    const attempt = generation;
+    update({ markingAll: true, markAllError: null });
+    try {
+      await repository.readAll(category);
+      if (disposed || attempt !== generation) return false;
+      const nowIso = new Date().toISOString();
+      const items = state.items.map(item =>
+        !item.read && (!category || item.category === category)
+          ? { ...item, read: true, readAt: nowIso }
+          : item,
+      );
+      const unreadByCategory = { ...state.unreadByCategory };
+      if (category) {
+        unreadByCategory[category] = 0;
+      } else {
+        unreadByCategory.MESSAGE = 0;
+        unreadByCategory.LISTING = 0;
+        unreadByCategory.ACCOUNT = 0;
+      }
+      const unreadTotal = unreadByCategory.MESSAGE + unreadByCategory.LISTING + unreadByCategory.ACCOUNT;
+      update({ items, unreadByCategory, unreadTotal, markAllError: null });
+      void loadUnreadCount();
+      return true;
+    } catch (error) {
+      if (!disposed && attempt === generation) {
+        update({ markAllError: safeMessage(error, "Chưa đánh dấu đã đọc tất cả. Vui lòng thử lại.") });
+      }
+      return false;
+    } finally {
+      if (!disposed && attempt === generation) update({ markingAll: false });
+    }
+  }
+
   async function markRead(id: string) {
     const current = state.items.find(item => item.id === id);
     if (!current) throw new AuthError("NOT_FOUND", "Thông báo không còn trong danh sách. Hãy tải lại.");
@@ -127,7 +187,13 @@ export function createNotificationsModel(repository: NotificationsRepository) {
         throw new AuthError("INVALID_RESPONSE", "Máy chủ chưa xác nhận đã đọc thông báo. Thử lại.");
       }
       const items = state.items.map(item => item.id === id ? confirmed : item);
-      update({ items });
+      const unreadByCategory = {
+        ...state.unreadByCategory,
+        [confirmed.category]: Math.max(0, state.unreadByCategory[confirmed.category] - 1),
+      };
+      const unreadTotal = Math.max(0, state.unreadTotal - 1);
+      update({ items, unreadByCategory, unreadTotal });
+      void loadUnreadCount();
       return confirmed;
     } catch (error) {
       const message = safeMessage(error, "Chưa cập nhật được thông báo. Thử lại.");
@@ -143,11 +209,13 @@ export function createNotificationsModel(repository: NotificationsRepository) {
   return {
     getSnapshot: () => state,
     subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
-    load: () => load(false),
-    refresh: () => load(true),
+    load: () => { void loadUnreadCount(); return load(false); },
+    refresh: () => { void loadUnreadCount(); return load(true); },
     loadMore,
+    loadUnreadCount,
     markRead,
-    dispose() { disposed = true; generation++; listeners.clear(); state = { ...state, items: [], nextCursor: null, pending: {}, actionErrors: {} }; },
+    markAllRead,
+    dispose() { disposed = true; generation++; unreadGeneration++; listeners.clear(); state = { ...state, items: [], nextCursor: null, pending: {}, actionErrors: {}, unreadTotal: 0, unreadByCategory: { MESSAGE: 0, LISTING: 0, ACCOUNT: 0 }, markingAll: false, markAllError: null }; },
   };
 }
 

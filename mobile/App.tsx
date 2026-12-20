@@ -64,7 +64,6 @@ import { createNotificationsRepository } from "./src/features/notifications/data
 import { createMockChatStore } from "./src/features/chat/data/mock-chat-store";
 import { ChatInboxScreen } from "./src/features/chat/presentation/chat-inbox-screen";
 import { ChatDetailScreen } from "./src/features/chat/presentation/chat-detail-screen";
-import { createMockNotificationsStore } from "./src/features/notifications/data/mock-notifications-store";
 import { createMockSafetyStore } from "./src/features/safety/data/mock-safety-store";
 import { ReportScreen, type ReportTarget } from "./src/features/safety/presentation/report-screen";
 import { UserProfileScreen, type PublicUserTarget } from "./src/features/safety/presentation/user-profile-screen";
@@ -95,7 +94,6 @@ const listingCreateRepository = createListingCreateRepository(API_URL, auth);
 const chatHttp = featureHttp(API_URL, auth);
 const chat = createChatRepository(API_URL, auth);
 const chatStore = createMockChatStore();
-const notificationsStore = createMockNotificationsStore();
 const safetyStore = createMockSafetyStore();
 const navigation = createSessionNavigation(auth, {
   async list() { throw new AuthError("DOMAIN_UNAVAILABLE", "Danh sách tin đăng chưa sẵn sàng."); },
@@ -217,12 +215,24 @@ export default function App() {
   const state = useSyncExternalStore(auth.subscribe, auth.getSnapshot);
   const nav = useSyncExternalStore(navigation.subscribe, navigation.getSnapshot);
   const conversations = useSyncExternalStore(chatStore.subscribe, chatStore.getSnapshot);
-  const notifications = useSyncExternalStore(notificationsStore.subscribe, notificationsStore.getSnapshot);
   const moderationState = useSyncExternalStore(moderation.subscribe, moderation.getSnapshot);
   const [overlay, setOverlay] = useState<UiOverlay>(null);
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
 
   const unreadChatCount = conversations.reduce((sum, c) => sum + c.unread, 0);
-  const unreadNotifications = notifications.filter(n => !n.read).length;
+
+  useEffect(() => {
+    if (state.status !== "authenticated" || !state.account) {
+      setUnreadNotifications(0);
+      return;
+    }
+    const model = notificationsFor(state.account.id, state.epoch);
+    const sync = () => setUnreadNotifications(model.getSnapshot().unreadTotal);
+    const unsub = model.subscribe(sync);
+    void model.loadUnreadCount();
+    sync();
+    return () => { unsub(); };
+  }, [state.status, state.account?.id, state.epoch, nav.route.name]);
 
   useEffect(() => { void auth.restore(); }, []);
 
