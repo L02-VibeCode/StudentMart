@@ -483,9 +483,9 @@ export default function App() {
               id: peer.id,
               name: peer.displayName,
               initials: initialsOf(peer.displayName),
-              school: "Thành viên StudentMart",
+              school: peer.schoolName ?? "Chưa xác thực trường",
               area: "TP.HCM",
-              verified: false,
+              verified: peer.schoolVerified,
             },
           });
         }}

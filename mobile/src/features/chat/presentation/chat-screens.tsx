@@ -252,13 +252,15 @@ export function ConversationScreen({
   accountId: string;
   repository: ChatRepository;
   onBack: () => void;
-  onOpenPeer?: (peer: { id: string; displayName: string }) => void;
+  onOpenPeer?: (peer: { id: string; displayName: string; schoolVerified: boolean; schoolName: string | null }) => void;
   blockedPeerIds?: string[];
 }) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [detail, setDetail] = useState<{
     peerId: string;
     peer: string;
+    peerVerified: boolean;
+    peerSchoolName: string | null;
     listing: string;
     listingStatus: string;
     canSend: boolean;
@@ -327,6 +329,8 @@ export function ConversationScreen({
         setDetail({
           peerId: c.peer.id,
           peer: c.peer.displayName,
+          peerVerified: !!c.peer.schoolVerified,
+          peerSchoolName: c.peer.schoolName ?? null,
           listing: c.listing.title,
           listingStatus: c.listing.status ?? "OPEN",
           canSend: c.canSend,
@@ -345,6 +349,8 @@ export function ConversationScreen({
         setDetail({
           peerId: c.peer.id,
           peer: c.peer.displayName,
+          peerVerified: !!c.peer.schoolVerified,
+          peerSchoolName: c.peer.schoolName ?? null,
           listing: c.listing.title,
           listingStatus: c.listing.status ?? "OPEN",
           canSend: c.canSend,
@@ -385,7 +391,12 @@ export function ConversationScreen({
             disabled={!detail || !onOpenPeer || detail.peerId === accountId}
             onPress={() => {
               if (detail && onOpenPeer && detail.peerId !== accountId) {
-                onOpenPeer({ id: detail.peerId, displayName: detail.peer });
+                onOpenPeer({
+                  id: detail.peerId,
+                  displayName: detail.peer,
+                  schoolVerified: detail.peerVerified,
+                  schoolName: detail.peerSchoolName,
+                });
               }
             }}
             style={({ pressed }) => [chatStyles.peerTap, pressed && chatStyles.pressed]}
@@ -405,11 +416,6 @@ export function ConversationScreen({
                 </Text>
               )}
             </View>
-            {!!detail && !!onOpenPeer && detail.peerId !== accountId && (
-              <View style={chatStyles.profileChip}>
-                <Text style={chatStyles.profileChipText}>Hồ sơ ›</Text>
-              </View>
-            )}
           </Pressable>
           {!!error && !pending && (
             <Pressable
@@ -421,6 +427,26 @@ export function ConversationScreen({
             </Pressable>
           )}
         </View>
+
+        {!!detail && (
+          <View
+            style={[
+              chatStyles.trustBanner,
+              detail.peerVerified ? chatStyles.trustBannerVerified : chatStyles.trustBannerWarn,
+            ]}
+          >
+            <Text
+              style={[
+                chatStyles.trustBannerText,
+                detail.peerVerified ? chatStyles.trustTextVerified : chatStyles.trustTextWarn,
+              ]}
+            >
+              {detail.peerVerified
+                ? `✓ Người dùng đã xác thực email trường${detail.peerSchoolName ? ` · ${detail.peerSchoolName}` : ""}`
+                : "⚠ Người dùng chưa xác thực email trường. Hãy cẩn thận khi giao dịch."}
+            </Text>
+          </View>
+        )}
 
         <FlatList
           ref={list}
@@ -550,13 +576,22 @@ const chatStyles = StyleSheet.create({
     justifyContent: "center",
   },
   peerTap: { flex: 1, flexDirection: "row", alignItems: "center", gap: 10 },
-  profileChip: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: radius.pill,
-    backgroundColor: colors.surfaceMuted,
+  trustBanner: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderBottomWidth: 1,
   },
-  profileChipText: { fontSize: 12, fontWeight: "600", color: colors.textSecondary },
+  trustBannerVerified: {
+    backgroundColor: colors.successBg,
+    borderBottomColor: "#D5EFE0",
+  },
+  trustBannerWarn: {
+    backgroundColor: colors.warningBg,
+    borderBottomColor: colors.primarySoftBorder,
+  },
+  trustBannerText: { fontSize: 12.5, lineHeight: 17, fontWeight: "600" },
+  trustTextVerified: { color: colors.success },
+  trustTextWarn: { color: colors.warningText },
   blockedBanner: {
     paddingHorizontal: 12,
     paddingVertical: 10,

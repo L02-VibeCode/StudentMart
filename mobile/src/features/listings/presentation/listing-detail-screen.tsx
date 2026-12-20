@@ -193,7 +193,23 @@ export function ListingDetailScreen({
               )}
             </View>
 
-            <View style={styles.ownerCard}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={
+                owner
+                  ? "Mở hồ sơ cá nhân của bạn"
+                  : `Xem thông tin người đăng ${listing.owner.displayName}`
+              }
+              onPress={() =>
+                onOpenSeller
+                  ? onOpenSeller(listing)
+                  : Alert.alert(
+                      "Thông tin người đăng",
+                      `Người đăng: ${listing.owner.displayName}`,
+                    )
+              }
+              style={({ pressed }) => [styles.ownerCard, pressed && styles.pressed]}
+            >
               <View style={styles.ownerRow}>
                 <View style={styles.ownerAvatar}>
                   <Text style={styles.ownerInitials}>{initialsOf(listing.owner.displayName)}</Text>
@@ -202,22 +218,15 @@ export function ListingDetailScreen({
                   <Text style={styles.ownerLabel}>{owner ? "Người đăng (Bạn)" : "Người đăng"}</Text>
                   <Text style={styles.ownerName}>{listing.owner.displayName}</Text>
                 </View>
-                <Pressable
-                  accessibilityRole="button"
-                  style={styles.profileButton}
-                  onPress={() =>
-                    onOpenSeller
-                      ? onOpenSeller(listing)
-                      : Alert.alert(
-                          "Thông tin người đăng",
-                          `Người đăng: ${listing.owner.displayName}`,
-                        )
-                  }
+                <Text
+                  accessibilityElementsHidden
+                  importantForAccessibility="no"
+                  style={styles.ownerChevron}
                 >
-                  <Text style={styles.link}>{owner ? "Hồ sơ của tôi" : "Xem hồ sơ"}</Text>
-                </Pressable>
+                  ›
+                </Text>
               </View>
-            </View>
+            </Pressable>
 
             {listing.lifecycle.status !== "OPEN" && (
               <Text accessibilityLiveRegion="polite" style={styles.notice}>
@@ -506,12 +515,7 @@ const styles = StyleSheet.create({
   ownerInfo: { flex: 1, gap: 2 },
   ownerLabel: { fontSize: 12, color: colors.textSecondary },
   ownerName: { fontSize: 15.5, color: colors.textPrimary, fontWeight: "700" },
-  profileButton: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: radius.md,
-    backgroundColor: colors.primarySoft,
-  },
+  ownerChevron: { fontSize: 24, color: colors.textMuted, lineHeight: 26, paddingLeft: 4 },
   link: { color: colors.primary, fontSize: 13.5, fontWeight: "700" },
   panel: {
     backgroundColor: colors.surface,
