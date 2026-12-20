@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Header, HttpCode, Inject, Param, Post, Query } from "@nestjs/common";
+import { Body, Controller, Delete, Get, Header, HttpCode, Inject, Param, Patch, Post, Query } from "@nestjs/common";
 import type { SessionActor } from "../../auth/business/session-actor";
 import { CurrentActor } from "../../auth/presentation/access.decorators";
 import { NotificationService } from "../business/notification.service";
@@ -9,6 +9,7 @@ import {
   readAllSchema,
   registerPushTokenSchema,
   unregisterPushTokenSchema,
+  updatePreferencesSchema,
 } from "./notification-validation";
 
 @Controller("api/v1/notifications")
@@ -62,5 +63,20 @@ export class NotificationController {
     emptySchema.parse(query);
     const parsed = unregisterPushTokenSchema.parse(body);
     return this.notifications.unregisterPushToken(actor.account.id, parsed.token);
+  }
+
+  @Get("preferences")
+  @Header("Cache-Control", "no-store")
+  getPreferences(@CurrentActor() actor: SessionActor, @Query() query: unknown) {
+    emptySchema.parse(query);
+    return this.notifications.getPreferences(actor.account.id);
+  }
+
+  @Patch("preferences")
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  updatePreferences(@CurrentActor() actor: SessionActor, @Body() body: unknown, @Query() query: unknown) {
+    emptySchema.parse(query);
+    return this.notifications.updatePreferences(actor.account.id, updatePreferencesSchema.parse(body));
   }
 }

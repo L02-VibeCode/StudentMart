@@ -64,10 +64,6 @@ import { NotificationsScreen } from "./src/features/notifications/presentation/n
 import { createNotificationsModel } from "./src/features/notifications/business/notifications";
 import { createNotificationsRepository } from "./src/features/notifications/data/notifications-repository";
 import { registerForPushNotifications, subscribePushResponses } from "./src/features/notifications/data/push-notifications";
-import { createMockChatStore } from "./src/features/chat/data/mock-chat-store";
-import { ChatInboxScreen } from "./src/features/chat/presentation/chat-inbox-screen";
-import { ChatDetailScreen } from "./src/features/chat/presentation/chat-detail-screen";
-import { createMockSafetyStore } from "./src/features/safety/data/mock-safety-store";
 import { ReportScreen, type ReportTarget } from "./src/features/safety/presentation/report-screen";
 import { UserProfileScreen, type PublicUserTarget } from "./src/features/safety/presentation/user-profile-screen";
 import { BlockedUsersScreen } from "./src/features/safety/presentation/blocked-users-screen";
@@ -98,8 +94,6 @@ function disposeNotificationModels(accountId?: string) {
 const listingCreateRepository = createListingCreateRepository(API_URL, auth);
 const chatHttp = featureHttp(API_URL, auth);
 const chat = createChatRepository(API_URL, auth);
-const chatStore = createMockChatStore();
-const safetyStore = createMockSafetyStore();
 const navigation = createSessionNavigation(auth, {
   async list() { throw new AuthError("DOMAIN_UNAVAILABLE", "Danh sách tin đăng chưa sẵn sàng."); },
   async get(id) {
@@ -204,11 +198,8 @@ async function login(input: LoginInput) {
 
 type UiOverlay =
   | null
-  | { name: "chat-inbox" }
-  | { name: "chat-detail"; conversationId: string }
-  | { name: "notifications" }
   | { name: "report"; target: ReportTarget }
-  | { name: "user-profile"; user: PublicUserTarget; fromConversationId?: string }
+  | { name: "user-profile"; user: PublicUserTarget }
   | { name: "blocked-users" }
   | { name: "notification-settings" };
 
@@ -319,8 +310,6 @@ export default function App() {
     });
     const back = BackHandler.addEventListener("hardwareBackPress", () => {
       if (overlay) {
-        if (overlay.name === "chat-detail") { setOverlay({ name: "chat-inbox" }); return true; }
-        if (overlay.name === "user-profile" && overlay.fromConversationId) { setOverlay({ name: "chat-detail", conversationId: overlay.fromConversationId }); return true; }
         setOverlay(null);
         return true;
       }
@@ -352,40 +341,7 @@ export default function App() {
   const route = nav.route;
   let screen;
 
-  if (overlay?.name === "chat-inbox") {
-    screen = (
-      <ChatInboxScreen
-        store={chatStore}
-        onOpenConversation={conversationId => setOverlay({ name: "chat-detail", conversationId })}
-        onHome={goHome}
-        onCategories={goCategories}
-        onCreate={goCreate}
-        onProfile={goProfile}
-      />
-    );
-  } else if (overlay?.name === "chat-detail") {
-    screen = (
-      <ChatDetailScreen
-        conversationId={overlay.conversationId}
-        store={chatStore}
-        onBack={() => setOverlay({ name: "chat-inbox" })}
-        onOpenUserProfile={conv =>
-          setOverlay({
-            name: "user-profile",
-            fromConversationId: conv.id,
-            user: {
-              id: conv.peerId,
-              name: conv.peerName,
-              initials: conv.peerInitials,
-              school: conv.peerSchool,
-              area: conv.peerArea,
-              verified: conv.peerVerified,
-            },
-          })
-        }
-      />
-    );
-  } else if (overlay?.name === "report") {
+  if (overlay?.name === "report") {
     screen = (
       <ReportScreen
         model={moderation}
@@ -409,20 +365,8 @@ export default function App() {
           setOverlay(null);
           navigation.openListing(listingId);
         }}
-        onBack={() => {
-          if (overlay.fromConversationId) {
-            setOverlay({ name: "chat-detail", conversationId: overlay.fromConversationId });
-          } else {
-            setOverlay(null);
-          }
-        }}
-        onChatWithUser={() => {
-          if (overlay.fromConversationId) {
-            setOverlay({ name: "chat-detail", conversationId: overlay.fromConversationId });
-          } else {
-            goChat();
-          }
-        }}
+        onBack={() => setOverlay(null)}
+        onChatWithUser={goChat}
         onReportUser={() => {
           if (state.status !== "authenticated") {
             setOverlay(null);
@@ -465,7 +409,8 @@ export default function App() {
   } else if (overlay?.name === "notification-settings") {
     screen = (
       <NotificationSettingsScreen
-        store={safetyStore}
+        loadPreferences={() => notificationsRepository.getPreferences!()}
+        savePreferences={patch => notificationsRepository.updatePreferences!(patch)}
         onBack={() => setOverlay(null)}
         onHome={goHome}
         onCategories={goCategories}

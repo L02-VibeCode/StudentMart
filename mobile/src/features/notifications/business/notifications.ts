@@ -22,11 +22,18 @@ export type UnreadNotificationCounts = {
   total: number;
   byCategory: Record<NotificationCategory, number>;
 };
+export type NotificationPreferences = {
+  messages: boolean;
+  listings: boolean;
+  account: boolean;
+};
 export interface NotificationsRepository {
   list(cursor: string | null): Promise<NotificationPage>;
   markRead(id: string): Promise<AppNotification>;
   unreadCount?(): Promise<UnreadNotificationCounts>;
   readAll?(category?: NotificationCategory): Promise<{ updated: number }>;
+  getPreferences?(): Promise<NotificationPreferences>;
+  updatePreferences?(patch: Partial<NotificationPreferences>): Promise<NotificationPreferences>;
   registerPushToken?(token: string, platform: "android" | "ios" | "web"): Promise<void>;
   unregisterPushToken?(token: string): Promise<void>;
 }

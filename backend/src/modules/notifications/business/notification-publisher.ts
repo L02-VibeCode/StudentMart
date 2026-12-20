@@ -1,5 +1,6 @@
 import type { DataSource, EntityManager } from "typeorm";
 import { DevicePushToken } from "./device-push-token.entity";
+import { NotificationPreference } from "./notification-preference.entity";
 import { Notification, type NotificationCategory, type NotificationType } from "./notification.entity";
 
 const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
@@ -18,6 +19,15 @@ export async function sendExpoPush(
   request: typeof fetch = fetch,
 ): Promise<void> {
   try {
+    const category = payload.data?.category;
+    if (category === "MESSAGE" || category === "LISTING" || category === "ACCOUNT") {
+      const pref = await source.getRepository(NotificationPreference).findOneBy({ accountId: recipientId });
+      if (pref) {
+        if (category === "MESSAGE" && !pref.messages) return;
+        if (category === "LISTING" && !pref.listings) return;
+        if (category === "ACCOUNT" && !pref.accountUpdates) return;
+      }
+    }
     const tokens = await source.getRepository(DevicePushToken).find({
       where: { accountId: recipientId },
       select: { id: true, token: true },
