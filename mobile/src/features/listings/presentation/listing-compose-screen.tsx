@@ -206,26 +206,6 @@ export function ListingComposeScreen({
             }}
           />
 
-          <CatalogSelector
-            label="Khu vực"
-            items={state.areas}
-            value={d.areaId}
-            onSelect={id => model.set("areaId", id)}
-            status={state.catalogStatus}
-            disabled={locked}
-            error={errors.areaId}
-            onRetry={() => {
-              void model.loadCatalog();
-            }}
-          />
-
-          {state.catalogStatus === "ready" && (!state.categories.length || !state.areas.length) && (
-            <Text style={styles.hint}>
-              Danh mục hoặc khu vực hỗ trợ chưa được cung cấp. Bạn có thể soạn nội dung, nhưng chưa
-              thể đăng khi danh sách còn thiếu.
-            </Text>
-          )}
-
           {d.type !== "EXCHANGE" && (
             <AuthField
               label={d.type === "SELL" ? "Giá bán" : "Ngân sách (không bắt buộc)"}
@@ -236,22 +216,6 @@ export function ListingComposeScreen({
               onChangeText={value => model.set("amount", value)}
               placeholder={d.type === "BUY" ? "Để trống nếu chưa có ngân sách" : "Nhập giá bán"}
             />
-          )}
-
-          {d.type !== "BUY" && (
-            <View style={styles.section}>
-              <Text style={styles.label}>Tình trạng món đồ</Text>
-              <Choices
-                items={[
-                  { id: "USED_GOOD", name: "Đã dùng, còn tốt" },
-                  { id: "USED_FAIR", name: "Đã dùng, có hao mòn" },
-                  { id: "NEEDS_REPAIR", name: "Cần sửa chữa" },
-                ]}
-                value={d.condition}
-                select={id => model.set("condition", id as ListingCondition)}
-                disabled={locked}
-              />
-            </View>
           )}
 
           <AuthField
@@ -278,15 +242,46 @@ export function ListingComposeScreen({
 
           <View style={styles.section}>
             <Text style={styles.label}>Hình ảnh</Text>
-            <Text style={styles.hint}>
-              {d.type === "BUY"
-                ? "Ảnh tham khảo không bắt buộc."
-                : "Cần ít nhất một ảnh đã tải lên để đăng tin."}
-            </Text>
             <View pointerEvents={locked ? "none" : "auto"} style={locked ? { opacity: 0.6 } : undefined}>
               <ListingMediaPicker model={media} />
             </View>
           </View>
+
+          <CatalogSelector
+            label="Khu vực"
+            items={state.areas}
+            value={d.areaId}
+            onSelect={id => model.set("areaId", id)}
+            status={state.catalogStatus}
+            disabled={locked}
+            error={errors.areaId}
+            onRetry={() => {
+              void model.loadCatalog();
+            }}
+          />
+
+          {state.catalogStatus === "ready" && (!state.categories.length || !state.areas.length) && (
+            <Text style={styles.hint}>
+              Danh mục hoặc khu vực hỗ trợ chưa được cung cấp. Bạn có thể soạn nội dung, nhưng chưa
+              thể đăng khi danh sách còn thiếu.
+            </Text>
+          )}
+
+          {d.type !== "BUY" && (
+            <View style={styles.section}>
+              <Text style={styles.label}>Tình trạng món đồ</Text>
+              <Choices
+                items={[
+                  { id: "USED_GOOD", name: "Đã dùng, còn tốt" },
+                  { id: "USED_FAIR", name: "Đã dùng, có hao mòn" },
+                  { id: "NEEDS_REPAIR", name: "Cần sửa chữa" },
+                ]}
+                value={d.condition}
+                select={id => model.set("condition", id as ListingCondition)}
+                disabled={locked}
+              />
+            </View>
+          )}
 
           {!!state.message && (
             <Text

@@ -515,6 +515,18 @@ export default function App() {
         model={myListings}
         onOpen={navigation.ownListing}
         onEdit={navigation.editListing}
+        onCloseListing={async id => {
+          const m = manageFor(id);
+          await m.load(id);
+          await m.act("CLOSE");
+          await myListings.load();
+        }}
+        onRemoveListing={async id => {
+          const m = manageFor(id);
+          await m.load(id);
+          await m.act("REMOVE");
+          await myListings.load();
+        }}
         onCreate={goCreate}
         onBack={goHome}
         onCategories={goCategories}

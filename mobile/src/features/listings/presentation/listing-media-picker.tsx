@@ -1,29 +1,220 @@
 import { useSyncExternalStore } from "react";
-import { ActivityIndicator, Alert, Linking, Image, Pressable, StyleSheet, Text, View } from "react-native";
+import {
+  ActivityIndicator,
+  Alert,
+  Image,
+  Linking,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import { colors, radius } from "../../../shared/presentation/theme/design-tokens";
 import type { ListingMediaModel } from "../business/listing-media-model";
+import { HomeIcon } from "./home-icon";
+
 export function ListingMediaPicker({ model }: { model: ListingMediaModel }) {
   const state = useSyncExternalStore(model.subscribe, model.getSnapshot);
-  return <View style={styles.section}>
-    <Text accessibilityRole="header" style={styles.heading}>Ảnh tin đăng ({state.entries.length}/8)</Text>
-    <Text style={styles.hint}>Ảnh tự tải lên sau khi chọn. Ảnh từ thư viện hoặc camera (kể cả HEIC/HEIF) sẽ được tự động chuyển đổi và tối ưu; tối đa 10 MiB/ảnh, 24 megapixel. Ảnh đầu tiên là ảnh bìa. Chọn ảnh không đồng nghĩa đã đăng tin.</Text>
-    <Pressable accessibilityRole="button" disabled={state.busy || state.entries.length >= 8} onPress={() => { void model.choose(); }} style={[styles.button, (state.busy || state.entries.length >= 8) && styles.disabled]}><Text style={styles.buttonText}>+ Chọn ảnh từ thư viện</Text></Pressable>
-    <Pressable accessibilityRole="button" disabled={state.busy || state.entries.length >= 8} onPress={() => { void model.choose("camera"); }} style={[styles.button, (state.busy || state.entries.length >= 8) && styles.disabled]}><Text style={styles.buttonText}>Chụp ảnh</Text></Pressable>
-    {state.settingsAvailable && <Pressable accessibilityRole="button" style={styles.action} onPress={() => { void Linking.openSettings().catch(() => Alert.alert("Chưa mở được cài đặt", "Bạn có thể mở Cài đặt của thiết bị và cho phép StudentMart dùng camera, hoặc chọn ảnh từ thư viện.")); }}><Text style={styles.link}>Mở cài đặt quyền camera</Text></Pressable>}
-    {state.busy && <View accessibilityLiveRegion="polite"><ActivityIndicator color="#AD4709" /><Text>Đang xử lý ảnh…</Text></View>}
-    {state.entries.length === 0 && <Text style={styles.hint}>Chưa có ảnh. Ảnh đã chọn sẽ hiện tại đây.</Text>}
-    {state.entries.map((entry, index) => <View style={styles.card} key={entry.key}>
-      <Image source={{ uri: entry.media?.url ?? entry.asset.uri }} accessibilityLabel={"Ảnh tin đăng " + (index + 1)} style={styles.preview} />
-      <Text style={styles.label}>{index === 0 ? "Ảnh bìa" : "Ảnh " + (index + 1)} · {entry.status === "confirmed" ? "Đã tải lên, chưa gắn tin" : entry.status === "uploading" ? "Đang tải lên" : entry.status === "error" ? "Chưa tải được" : "Đang chờ tải lên"}</Text>
-      {!!entry.error && <Text accessibilityLiveRegion="polite" style={styles.error}>{entry.error}</Text>}
-      {entry.media && <Text style={styles.hint}>Ảnh chưa gắn tin hết hạn: {new Date(entry.media.expiresAt).toLocaleString("vi-VN")}</Text>}
-      <View style={styles.actions}>
-        {(entry.status === "error" || (entry.media && Date.parse(entry.media.expiresAt) <= Date.now())) && <Pressable accessibilityRole="button" disabled={state.busy} style={styles.action} onPress={() => { void model.upload(entry.key); }}><Text style={styles.link}>Thử tải lại</Text></Pressable>}
-        <Pressable accessibilityRole="button" accessibilityLabel={"Chuyển ảnh " + (index + 1) + " lên trước"} disabled={state.busy || index === 0} style={[styles.action, index === 0 && styles.disabled]} onPress={() => model.move(entry.key, -1)}><Text>← Trước</Text></Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel={"Chuyển ảnh " + (index + 1) + " xuống sau"} disabled={state.busy || index === state.entries.length - 1} style={[styles.action, index === state.entries.length - 1 && styles.disabled]} onPress={() => model.move(entry.key, 1)}><Text>Sau →</Text></Pressable>
-        <Pressable accessibilityRole="button" disabled={state.busy} style={styles.action} onPress={() => { void model.remove(entry.key); }}><Text style={styles.error}>Xóa ảnh</Text></Pressable>
-      </View>
-    </View>)}
-    {!!state.message && <Text accessibilityLiveRegion="polite" style={styles.error}>{state.message}</Text>}
-  </View>;
+  const canAdd = !state.busy && state.entries.length < 8;
+
+  function promptAddPhoto() {
+    if (!canAdd) return;
+    Alert.alert("Thêm hình ảnh", "Chọn nguồn ảnh cho sản phẩm (tối đa 8 ảnh).", [
+      { text: "Chọn từ thư viện", onPress: () => { void model.choose(); } },
+      { text: "Chụp ảnh", onPress: () => { void model.choose("camera"); } },
+      { text: "Hủy", style: "cancel" },
+    ]);
+  }
+
+  return (
+    <View style={styles.section}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.gridRow}
+      >
+        {state.entries.map((entry, index) => {
+          const isError =
+            entry.status === "error" ||
+            (!!entry.media && Date.parse(entry.media.expiresAt) <= Date.now());
+          const isUploading = entry.status === "uploading";
+          return (
+            <View key={entry.key} style={styles.tileWrap}>
+              <Image
+                source={{ uri: entry.media?.url ?? entry.asset.uri }}
+                accessibilityLabel={`Ảnh tin đăng ${index + 1}`}
+                style={styles.tileImage}
+              />
+              {index === 0 && (
+                <View style={styles.coverTag}>
+                  <Text style={styles.coverTagText}>Ảnh bìa</Text>
+                </View>
+              )}
+              {isUploading && (
+                <View style={styles.overlay}>
+                  <ActivityIndicator size="small" color={colors.textOnPrimary} />
+                </View>
+              )}
+              {isError && !isUploading && (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Thử tải lại ảnh"
+                  onPress={() => {
+                    void model.upload(entry.key);
+                  }}
+                  style={styles.errorOverlay}
+                >
+                  <Text style={styles.retryLabel}>Thử lại</Text>
+                </Pressable>
+              )}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Xóa ảnh ${index + 1}`}
+                disabled={state.busy}
+                onPress={() => {
+                  void model.remove(entry.key);
+                }}
+                style={styles.removeBtn}
+              >
+                <Text style={styles.removeGlyph}>×</Text>
+              </Pressable>
+            </View>
+          );
+        })}
+
+        {state.entries.length < 8 && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Thêm hình ảnh"
+            disabled={!canAdd}
+            onPress={promptAddPhoto}
+            style={({ pressed }) => [
+              styles.addTile,
+              !canAdd && styles.disabled,
+              pressed && styles.pressed,
+            ]}
+          >
+            {state.busy ? (
+              <ActivityIndicator size="small" color={colors.primary} />
+            ) : (
+              <>
+                <HomeIcon name="plus" color={colors.primary} size={22} />
+                <Text style={styles.addTileText}>{state.entries.length}/8</Text>
+              </>
+            )}
+          </Pressable>
+        )}
+      </ScrollView>
+
+      {state.settingsAvailable && (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => {
+            void Linking.openSettings().catch(() =>
+              Alert.alert(
+                "Chưa mở được cài đặt",
+                "Bạn có thể mở Cài đặt của thiết bị và cho phép StudentMart dùng camera, hoặc chọn ảnh từ thư viện.",
+              ),
+            );
+          }}
+        >
+          <Text style={styles.link}>Mở cài đặt quyền camera</Text>
+        </Pressable>
+      )}
+
+      {state.entries.some(e => !!e.error) && (
+        <Text accessibilityLiveRegion="polite" style={styles.error}>
+          {state.entries.find(e => !!e.error)?.error}
+        </Text>
+      )}
+      {!!state.message && (
+        <Text accessibilityLiveRegion="polite" style={styles.error}>
+          {state.message}
+        </Text>
+      )}
+    </View>
+  );
 }
-const styles = StyleSheet.create({ section: { gap: 14 }, heading: { fontSize: 20, fontWeight: "700", color: "#252525" }, hint: { fontSize: 14, lineHeight: 21, color: "#626262" }, button: { backgroundColor: "#AD4709", padding: 16, borderRadius: 12, minHeight: 48, alignItems: "center" }, buttonText: { color: "white", fontSize: 16, fontWeight: "700" }, card: { backgroundColor: "white", padding: 14, borderColor: "#DDD", borderWidth: 1, borderRadius: 14, gap: 10 }, preview: { width: "100%", height: 190, borderRadius: 10, resizeMode: "contain", backgroundColor: "#EEE" }, label: { fontSize: 16, fontWeight: "600" }, actions: { flexDirection: "row", flexWrap: "wrap", gap: 6 }, action: { padding: 12, minHeight: 48, justifyContent: "center" }, link: { color: "#AD4709", fontWeight: "600" }, error: { color: "#A12C24", lineHeight: 21 }, disabled: { opacity: 0.4 } });
+
+const styles = StyleSheet.create({
+  section: { gap: 8 },
+  gridRow: { flexDirection: "row", gap: 10, paddingTop: 6, paddingBottom: 2 },
+  tileWrap: {
+    width: 84,
+    height: 84,
+    borderRadius: radius.md,
+    position: "relative",
+    backgroundColor: "#EFEFEF",
+  },
+  tileImage: {
+    width: 84,
+    height: 84,
+    borderRadius: radius.md,
+    backgroundColor: "#EFEFEF",
+  },
+  coverTag: {
+    position: "absolute",
+    left: 4,
+    bottom: 4,
+    backgroundColor: "rgba(31, 31, 31, 0.72)",
+    borderRadius: 4,
+    paddingHorizontal: 5,
+    paddingVertical: 2,
+  },
+  coverTagText: { color: colors.textOnPrimary, fontSize: 9.5, fontWeight: "600" },
+  overlay: {
+    position: "absolute",
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    borderRadius: radius.md,
+    backgroundColor: "rgba(0, 0, 0, 0.4)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  errorOverlay: {
+    position: "absolute",
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    borderRadius: radius.md,
+    backgroundColor: "rgba(220, 38, 38, 0.75)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  retryLabel: { color: colors.textOnPrimary, fontSize: 11.5, fontWeight: "700" },
+  removeBtn: {
+    position: "absolute",
+    top: -6,
+    right: -6,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  removeGlyph: { color: colors.textPrimary, fontSize: 14, fontWeight: "700", lineHeight: 16 },
+  addTile: {
+    width: 84,
+    height: 84,
+    borderRadius: radius.md,
+    borderWidth: 1.5,
+    borderStyle: "dashed",
+    borderColor: colors.borderStrong,
+    backgroundColor: colors.surface,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 4,
+  },
+  addTileText: { fontSize: 11, color: colors.textMuted, fontWeight: "600" },
+  pressed: { opacity: 0.75 },
+  disabled: { opacity: 0.45 },
+  link: { color: colors.primary, fontSize: 13, fontWeight: "700" },
+  error: { color: colors.danger, fontSize: 12.5, lineHeight: 18 },
+});

@@ -1,5 +1,5 @@
-import { useEffect, useSyncExternalStore } from "react";
-import { ActivityIndicator, FlatList, Image, Pressable, StyleSheet, Text, View } from "react-native";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { ActivityIndicator, Alert, FlatList, Image, Pressable, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { colors, radius } from "../../../shared/presentation/theme/design-tokens";
 import type { createMyListingsModel } from "../business/my-listings-model";
@@ -17,6 +17,8 @@ export function MyListingsScreen({
   model,
   onOpen,
   onEdit,
+  onCloseListing,
+  onRemoveListing,
   onCreate,
   onBack,
   onCategories,
@@ -27,6 +29,8 @@ export function MyListingsScreen({
   model: ReturnType<typeof createMyListingsModel>;
   onOpen(id: string): void;
   onEdit?: (id: string) => void;
+  onCloseListing?: (id: string) => Promise<void>;
+  onRemoveListing?: (id: string) => Promise<void>;
   onCreate(): void;
   onBack(): void;
   onCategories?: () => void;
@@ -35,9 +39,34 @@ export function MyListingsScreen({
   unreadChatCount?: number;
 }) {
   const state = useSyncExternalStore(model.subscribe, model.getSnapshot);
+  const [busyId, setBusyId] = useState<string | null>(null);
   useEffect(() => {
     void model.load();
   }, [model]);
+
+  function confirmCardAction(id: string, kind: "CLOSE" | "REMOVE") {
+    const title = kind === "CLOSE" ? "Đóng tin đăng?" : "Xóa / Gỡ tin đăng?";
+    const body =
+      kind === "CLOSE"
+        ? "Đóng tin không đồng nghĩa đã hoàn tất. Bạn có thể tự xác nhận hoàn tất trong phần Quản lý tin."
+        : "Tin đã gỡ sẽ ẩn khỏi danh sách công khai và không thể mở lại.";
+    Alert.alert(title, body, [
+      { text: "Hủy", style: "cancel" },
+      {
+        text: kind === "CLOSE" ? "Đóng tin" : "Xóa tin",
+        style: kind === "REMOVE" ? "destructive" : "default",
+        onPress: () => {
+          const run = kind === "CLOSE" ? onCloseListing : onRemoveListing;
+          if (!run) {
+            onOpen(id);
+            return;
+          }
+          setBusyId(id);
+          void run(id).finally(() => setBusyId(null));
+        },
+      },
+    ]);
+  }
 
   return (
     <SafeAreaView style={styles.safe} edges={["top", "left", "right", "bottom"]}>
@@ -159,27 +188,38 @@ export function MyListingsScreen({
               </Pressable>
 
               <View style={styles.actionsRow}>
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => (onEdit ? onEdit(item.id) : onOpen(item.id))}
-                  style={({ pressed }) => [styles.actionBtn, pressed && styles.pressed]}
-                >
-                  <Text style={styles.actionText}>Chỉnh sửa</Text>
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => onOpen(item.id)}
-                  style={({ pressed }) => [styles.actionBtn, pressed && styles.pressed]}
-                >
-                  <Text style={styles.actionText}>Đóng tin</Text>
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => onOpen(item.id)}
-                  style={({ pressed }) => [styles.actionBtn, pressed && styles.pressed]}
-                >
-                  <Text style={styles.actionDanger}>Xóa tin</Text>
-                </Pressable>
+                {isOpen && (
+                  <>
+                    <Pressable
+                      accessibilityRole="button"
+                      disabled={busyId === item.id}
+                      onPress={() => (onEdit ? onEdit(item.id) : onOpen(item.id))}
+                      style={({ pressed }) => [styles.actionBtn, pressed && styles.pressed]}
+                    >
+                      <Text style={styles.actionText}>Chỉnh sửa</Text>
+                    </Pressable>
+                    <Pressable
+                      accessibilityRole="button"
+                      disabled={busyId === item.id}
+                      onPress={() => confirmCardAction(item.id, "CLOSE")}
+                      style={({ pressed }) => [styles.actionBtn, pressed && styles.pressed]}
+                    >
+                      <Text style={styles.actionText}>
+                        {busyId === item.id ? "Đang xử lý…" : "Đóng tin"}
+                      </Text>
+                    </Pressable>
+                  </>
+                )}
+                {item.lifecycle.status !== "REMOVED" && (
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={busyId === item.id}
+                    onPress={() => confirmCardAction(item.id, "REMOVE")}
+                    style={({ pressed }) => [styles.actionBtn, pressed && styles.pressed]}
+                  >
+                    <Text style={styles.actionDanger}>Xóa tin</Text>
+                  </Pressable>
+                )}
               </View>
             </View>
           );

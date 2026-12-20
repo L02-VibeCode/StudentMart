@@ -190,19 +190,6 @@ export function ListingEditScreen({
             }}
           />
 
-          <CatalogSelector
-            label="Khu vực"
-            items={state.areas}
-            value={d.areaId}
-            onSelect={aid => model.set("areaId", aid)}
-            status={state.catalogStatus}
-            disabled={locked}
-            error={errors.areaId}
-            onRetry={() => {
-              void model.loadCatalog();
-            }}
-          />
-
           {d.type !== "EXCHANGE" && (
             <AuthField
               label={d.type === "SELL" ? "Giá bán" : "Ngân sách (không bắt buộc)"}
@@ -213,22 +200,6 @@ export function ListingEditScreen({
               onChangeText={value => model.set("amount", value)}
               placeholder={d.type === "BUY" ? "Để trống nếu chưa có ngân sách" : "Nhập giá bán"}
             />
-          )}
-
-          {d.type !== "BUY" && (
-            <View style={styles.section}>
-              <Text style={styles.label}>Tình trạng món đồ</Text>
-              <Choices
-                items={[
-                  { id: "USED_GOOD", name: "Đã dùng, còn tốt" },
-                  { id: "USED_FAIR", name: "Đã dùng, có hao mòn" },
-                  { id: "NEEDS_REPAIR", name: "Cần sửa chữa" },
-                ]}
-                value={d.condition}
-                select={cid => model.set("condition", cid as ListingCondition)}
-                disabled={locked}
-              />
-            </View>
           )}
 
           <AuthField
@@ -257,6 +228,35 @@ export function ListingEditScreen({
               <ListingMediaPicker model={media} />
             </View>
           </View>
+
+          <CatalogSelector
+            label="Khu vực"
+            items={state.areas}
+            value={d.areaId}
+            onSelect={aid => model.set("areaId", aid)}
+            status={state.catalogStatus}
+            disabled={locked}
+            error={errors.areaId}
+            onRetry={() => {
+              void model.loadCatalog();
+            }}
+          />
+
+          {d.type !== "BUY" && (
+            <View style={styles.section}>
+              <Text style={styles.label}>Tình trạng món đồ</Text>
+              <Choices
+                items={[
+                  { id: "USED_GOOD", name: "Đã dùng, còn tốt" },
+                  { id: "USED_FAIR", name: "Đã dùng, có hao mòn" },
+                  { id: "NEEDS_REPAIR", name: "Cần sửa chữa" },
+                ]}
+                value={d.condition}
+                select={cid => model.set("condition", cid as ListingCondition)}
+                disabled={locked}
+              />
+            </View>
+          )}
 
           {!!state.message && (
             <Text
