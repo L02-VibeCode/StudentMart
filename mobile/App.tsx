@@ -57,6 +57,7 @@ import { createProfileRepository } from "./src/features/profile/data/profile-rep
 import { createProfileModel } from "./src/features/profile/business/profile-model";
 import { createSchoolVerificationModel } from "./src/features/profile/business/school-verification";
 import { createSchoolVerificationRepository } from "./src/features/profile/data/school-verification-repository";
+import { createPublicUserRepository } from "./src/features/profile/data/public-user-repository";
 import { createModerationModel } from "./src/features/moderation/business/moderation";
 import { createModerationRepository } from "./src/features/moderation/data/moderation-repository";
 import { NotificationsScreen } from "./src/features/notifications/presentation/notifications-screen";
@@ -73,6 +74,7 @@ import { BlockedUsersScreen } from "./src/features/safety/presentation/blocked-u
 import { NotificationSettingsScreen } from "./src/features/safety/presentation/notification-settings-screen";
 
 const home = createHomeModel(createHomeRepository(API_URL));
+const publicUserRepository = createPublicUserRepository(API_URL);
 const search = createSearchModel(createSearchRepository(API_URL));
 const detailRepository = createListingDetailRepository(API_URL);
 const detail = createListingDetailModel(detailRepository);
@@ -402,6 +404,11 @@ export default function App() {
       <UserProfileScreen
         user={overlay.user}
         moderation={moderation}
+        loadPublicProfile={publicUserRepository.get}
+        onOpenListing={listingId => {
+          setOverlay(null);
+          navigation.openListing(listingId);
+        }}
         onBack={() => {
           if (overlay.fromConversationId) {
             setOverlay({ name: "chat-detail", conversationId: overlay.fromConversationId });
