@@ -7,6 +7,7 @@ import { join } from "node:path";
 import type { DataSourceOptions } from "typeorm";
 import { Account } from "../../modules/accounts/business/account.entity";
 import { AvatarCleanup } from "../../modules/accounts/business/avatar-cleanup.entity";
+import { RegistrationOtpChallenge } from "../../modules/accounts/business/registration-otp.entity";
 import { School, Area } from "../../modules/accounts/business/catalog.entity";
 import { AuthSession } from "../../modules/auth/business/auth-session.entity";
 import { SchoolEmailDomain, SchoolEmailOtp, SchoolEmailVerification } from "../../modules/verification/business/school-email.entity";
@@ -19,7 +20,7 @@ export function databaseOptions(config: AppConfig): DataSourceOptions {
   return {
     type: "postgres",
     url: config.DATABASE_URL,
-    entities: [Listing,ListingImage,ListingCategory,ListingMutation,ListingMedia, Account, AuthSession, School, Area, AvatarCleanup, Conversation, ConversationParticipant, ChatMessage, AccountBlock, Report, Notification,
+    entities: [Listing,ListingImage,ListingCategory,ListingMutation,ListingMedia, Account, RegistrationOtpChallenge, AuthSession, School, Area, AvatarCleanup, Conversation, ConversationParticipant, ChatMessage, AccountBlock, Report, Notification,
       SchoolEmailDomain, SchoolEmailOtp, SchoolEmailVerification],
     migrations: [join(__dirname, "migrations", "*.js")],
     migrationsTableName: "typeorm_migrations",

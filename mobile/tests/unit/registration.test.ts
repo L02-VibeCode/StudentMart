@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { RegistrationError, validateRegistration, type RegistrationForm, type RegisteredAccount } from "../../src/features/auth/business/registration";
 import { createRegistrationModel } from "../../src/features/auth/presentation/registration-model";
-import { createRegistrationApi } from "../../src/features/auth/data/registration-api";
+import { createRegistrationApi, createRegistrationOtpApi } from "../../src/features/auth/data/registration-api";
 import { resolveApiOrigin } from "../../src/shared/config/api-origin";
 
 const valid = { email: " MEMBER@Example.com ", displayName: " Student ", password: " password-kept ", confirmPassword: " password-kept " };
@@ -114,6 +114,43 @@ describe("registration client", () => {
       await rejection;
       expect(request).toHaveBeenCalledTimes(1);
     } finally { vi.useRealTimers(); }
+  });
+
+  it("supports two-step email OTP verification before creating the account", async () => {
+    const challenge = {
+      id: "00000000-0000-4000-8000-000000000099",
+      maskedEmail: "m***@example.com",
+      expiresAt: "2026-12-20T12:00:00.000Z",
+      resendAvailableAt: "2026-12-20T11:51:00.000Z",
+    };
+    const request = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ challenge }), { status: 201 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: { code: "OTP_INVALID" } }), { status: 400 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ account: { ...account, schoolVerification: { status: "UNVERIFIED" } } }), { status: 201 }));
+    const otpApi = createRegistrationOtpApi("http://api.invalid", request);
+    const navigate = vi.fn();
+    const model = createRegistrationModel(vi.fn(), navigate, otpApi);
+    fill(model);
+    await model.submit();
+    expect(model.getSnapshot().step).toBe("otp");
+    expect(model.getSnapshot().challenge?.id).toBe(challenge.id);
+    expect(navigate).not.toHaveBeenCalled();
+
+    model.setOtpCode("123");
+    await model.verifyOtp();
+    expect(model.getSnapshot().otpError).toContain("6 chữ số");
+    expect(request).toHaveBeenCalledTimes(1);
+
+    model.setOtpCode("000000");
+    await model.verifyOtp();
+    expect(model.getSnapshot().message).toContain("chưa đúng");
+    expect(navigate).not.toHaveBeenCalled();
+
+    model.setOtpCode("654321");
+    await model.verifyOtp();
+    expect(navigate).toHaveBeenCalledWith(account.email);
+    expect(model.getSnapshot().step).toBe("form");
+    expect(model.getSnapshot().form.password).toBe("");
   });
 });
 

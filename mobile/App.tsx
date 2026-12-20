@@ -36,7 +36,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { ActivityIndicator, Alert, AppState, BackHandler } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { API_URL } from "./src/shared/config/env";
-import { createRegistrationApi } from "./src/features/auth/data/registration-api";
+import { createRegistrationApi, createRegistrationOtpApi } from "./src/features/auth/data/registration-api";
 import { RegisterScreen } from "./src/features/auth/presentation/register-screen";
 import { LoginScreen } from "./src/features/auth/presentation/login-screen";
 import { createAuthApi } from "./src/features/auth/data/auth-api";
@@ -75,6 +75,7 @@ const search = createSearchModel(createSearchRepository(API_URL));
 const detailRepository = createListingDetailRepository(API_URL);
 const detail = createListingDetailModel(detailRepository);
 const register = createRegistrationApi(API_URL);
+const registrationOtp = createRegistrationOtpApi(API_URL);
 const accountResources = createAccountLogoutResources();
 const auth = createAuthCoordinator(createAuthApi(API_URL), credentialStore, Date.now, accountResources);
 const notificationsRepository = createNotificationsRepository(API_URL, auth);
@@ -557,6 +558,7 @@ export default function App() {
     screen = (
       <RegisterScreen
         register={register}
+        otpApi={registrationOtp}
         onRegistered={email => navigation.login(email, true)}
         onLogin={() => navigation.login()}
       />

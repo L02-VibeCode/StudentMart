@@ -3,6 +3,16 @@ export type RegistrationInput = Omit<RegistrationForm, "confirmPassword">;
 export type FieldErrors = Partial<Record<keyof RegistrationForm, string>>;
 export type RegisteredAccount = { id: string; email: string; displayName: string; role: "MEMBER" };
 export type RegisterAccount = (input: RegistrationInput) => Promise<RegisteredAccount>;
+export type RegistrationOtpChallengeInfo = {
+  id: string;
+  maskedEmail: string;
+  expiresAt: string;
+  resendAvailableAt: string;
+};
+export type RegistrationOtpApi = {
+  requestChallenge(input: RegistrationInput): Promise<RegistrationOtpChallengeInfo>;
+  verifyChallenge(challengeId: string, code: string): Promise<RegisteredAccount>;
+};
 
 export const emptyRegistrationForm: RegistrationForm = { displayName: "", email: "", password: "", confirmPassword: "" };
 // Matches the backend's Zod default email validation, after trim/lowercase.

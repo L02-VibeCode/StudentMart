@@ -12,6 +12,16 @@ export function schoolOtpMessage(code: string, expiresInMinutes: number) {
   };
 }
 
+export function registrationOtpMessage(code: string, expiresInMinutes: number) {
+  const expiry = `Mã xác thực đăng ký có hiệu lực trong ${expiresInMinutes} phút.`;
+  const notice = "Nếu bạn không yêu cầu tạo tài khoản StudentMart, hãy bỏ qua email này.";
+  return {
+    subject: "Mã xác thực đăng ký tài khoản StudentMart",
+    text: `Mã OTP của bạn là: ${code}\n${expiry}\n${notice}`,
+    html: `<p>Chào mừng bạn đến với <strong>StudentMart</strong>!</p><p>Mã xác thực đăng ký tài khoản của bạn là:</p><p style="font-size:24px;font-weight:bold;letter-spacing:4px;">${code}</p><p>${expiry}</p><p>${notice}</p>`,
+  };
+}
+
 export class SmtpEmailSender implements EmailSender {
   private readonly transport;
   private readonly from;
@@ -42,6 +52,15 @@ export class SmtpEmailSender implements EmailSender {
     if (!this.transport) throw new Error("SMTP unavailable");
     try {
       await this.transport.sendMail({ from: this.from, to, ...schoolOtpMessage(code, expiresInMinutes) });
+    } catch {
+      throw new Error("SMTP delivery failed");
+    }
+  }
+
+  async sendRegistrationOtp(to: string, code: string, expiresInMinutes: number) {
+    if (!this.transport) throw new Error("SMTP unavailable");
+    try {
+      await this.transport.sendMail({ from: this.from, to, ...registrationOtpMessage(code, expiresInMinutes) });
     } catch {
       throw new Error("SMTP delivery failed");
     }
