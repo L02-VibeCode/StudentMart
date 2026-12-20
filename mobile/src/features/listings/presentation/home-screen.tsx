@@ -258,6 +258,7 @@ export function HomeScreen({
           ListHeaderComponent={header}
           refreshing={state.feedStatus === "loading" && state.items.length > 0}
           onRefresh={() => {
+            void model.loadCategories();
             void model.refresh();
           }}
           onEndReached={() => {

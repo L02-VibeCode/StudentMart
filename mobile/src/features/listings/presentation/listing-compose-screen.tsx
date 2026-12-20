@@ -1,6 +1,6 @@
 import type { ListingDraftBinding } from "../business/listing-draft-binding";
 import { ListingDraftBanner } from "./listing-draft-banner";
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import {
   Alert,
   BackHandler,
@@ -16,7 +16,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { colors, radius } from "../../../shared/presentation/theme/design-tokens";
 import { AuthButton, AuthField } from "../../auth/presentation/auth-components";
 import type { ListingCreateModel } from "../business/listing-create-model";
-import type { ListingCondition, ListingLookup, ListingType } from "../business/listing-create";
+import type { ListingCondition, ListingDraft, ListingLookup, ListingType } from "../business/listing-create";
 import type { ListingMediaModel } from "../business/listing-media-model";
 import { ListingMediaPicker } from "./listing-media-picker";
 import { CatalogSelector } from "./catalog-selector";
@@ -69,9 +69,15 @@ export function ListingComposeScreen({
   const state = useSyncExternalStore(model.subscribe, model.getSnapshot);
   const draftState = useSyncExternalStore(draftBinding.subscribe, draftBinding.getSnapshot);
   const images = useSyncExternalStore(media.subscribe, media.getSnapshot);
+  const [touched, setTouched] = useState<Partial<Record<keyof ListingDraft, boolean>>>({});
+  const [submitted, setSubmitted] = useState(false);
   const d = state.draft;
   const errors = model.errors();
   const locked = draftBinding.blocked() || state.busy || state.uncertain || images.busy;
+  const touch = (field: keyof ListingDraft) =>
+    setTouched(prev => (prev[field] ? prev : { ...prev, [field]: true }));
+  const fieldError = (field: keyof ListingDraft) =>
+    submitted || touched[field] ? errors[field] : undefined;
 
   useEffect(() => {
     void model.loadCatalog();
@@ -151,6 +157,8 @@ export function ListingComposeScreen({
           <ListingDraftBanner
             binding={draftBinding}
             onDiscard={() => {
+              setTouched({});
+              setSubmitted(false);
               void model.loadCatalog();
             }}
           />
@@ -187,9 +195,11 @@ export function ListingComposeScreen({
           <AuthField
             label={d.type === "BUY" ? "Món đồ cần tìm" : "Tên sản phẩm hoặc món đồ"}
             value={d.title}
-            error={errors.title}
+            error={fieldError("title")}
+            helper="Từ 10 đến 120 ký tự"
             editable={!locked}
             onChangeText={value => model.set("title", value)}
+            onBlur={() => touch("title")}
             placeholder="Nhập tên sản phẩm"
           />
 
@@ -197,10 +207,15 @@ export function ListingComposeScreen({
             label="Danh mục"
             items={state.categories}
             value={d.categoryId}
-            onSelect={id => model.set("categoryId", id)}
+            onSelect={id => {
+              touch("categoryId");
+              model.set("categoryId", id);
+            }}
+            onClose={() => touch("categoryId")}
             status={state.catalogStatus}
             disabled={locked}
-            error={errors.categoryId}
+            error={fieldError("categoryId")}
+            helper="Chọn danh mục phù hợp với sản phẩm"
             onRetry={() => {
               void model.loadCatalog();
             }}
@@ -210,10 +225,16 @@ export function ListingComposeScreen({
             <AuthField
               label={d.type === "SELL" ? "Giá bán" : "Ngân sách (không bắt buộc)"}
               value={d.amount}
-              error={errors.amount}
+              error={fieldError("amount")}
+              helper={
+                d.type === "BUY"
+                  ? "Để trống nếu chưa có ngân sách, hoặc nhập số nguyên VND"
+                  : "Số nguyên VND từ 0 đến 1.000.000.000"
+              }
               keyboardType="number-pad"
               editable={!locked}
               onChangeText={value => model.set("amount", value)}
+              onBlur={() => touch("amount")}
               placeholder={d.type === "BUY" ? "Để trống nếu chưa có ngân sách" : "Nhập giá bán"}
             />
           )}
@@ -222,10 +243,12 @@ export function ListingComposeScreen({
             label={d.type === "BUY" ? "Yêu cầu món cần tìm" : "Mô tả sản phẩm"}
             placeholder="Viết mô tả về sản phẩm của bạn..."
             value={d.description}
-            error={errors.description}
+            error={fieldError("description")}
+            helper="Từ 1 đến 5.000 ký tự, nêu rõ tình trạng hoặc phụ kiện đi kèm"
             multiline
             editable={!locked}
             onChangeText={value => model.set("description", value)}
+            onBlur={() => touch("description")}
           />
 
           {d.type === "EXCHANGE" && (
@@ -233,10 +256,12 @@ export function ListingComposeScreen({
               label="Món hoặc điều kiện mong muốn trao đổi"
               placeholder="Ví dụ: Đổi giáo trình hoặc phụ kiện học tập"
               value={d.exchangeWanted}
-              error={errors.exchangeWanted}
+              error={fieldError("exchangeWanted")}
+              helper="Tối đa 2.000 ký tự"
               multiline
               editable={!locked}
               onChangeText={value => model.set("exchangeWanted", value)}
+              onBlur={() => touch("exchangeWanted")}
             />
           )}
 
@@ -245,16 +270,28 @@ export function ListingComposeScreen({
             <View pointerEvents={locked ? "none" : "auto"} style={locked ? { opacity: 0.6 } : undefined}>
               <ListingMediaPicker model={media} />
             </View>
+            {d.type !== "BUY" && (
+              <Text style={submitted && !images.entries.length ? styles.error : styles.helper}>
+                {submitted && !images.entries.length
+                  ? "Cần tối thiểu 1 ảnh cho tin bán hoặc trao đổi."
+                  : "Cần ít nhất 1 ảnh, tối đa 8 ảnh."}
+              </Text>
+            )}
           </View>
 
           <CatalogSelector
             label="Khu vực"
             items={state.areas}
             value={d.areaId}
-            onSelect={id => model.set("areaId", id)}
+            onSelect={id => {
+              touch("areaId");
+              model.set("areaId", id);
+            }}
+            onClose={() => touch("areaId")}
             status={state.catalogStatus}
             disabled={locked}
-            error={errors.areaId}
+            error={fieldError("areaId")}
+            helper="Chọn khu vực giao dịch thuận tiện"
             onRetry={() => {
               void model.loadCatalog();
             }}
@@ -310,6 +347,7 @@ export function ListingComposeScreen({
                 (state.catalogStatus !== "ready" || !state.categories.length || !state.areas.length))
             }
             onPress={() => {
+              setSubmitted(true);
               void model.submit();
             }}
           />
@@ -380,6 +418,7 @@ const styles = StyleSheet.create({
   choiceText: { color: colors.textPrimary, fontSize: 13.5, fontWeight: "500" },
   selectedText: { color: colors.primaryText, fontWeight: "700" },
   error: { color: colors.danger, fontSize: 13, lineHeight: 19 },
+  helper: { color: colors.textMuted, fontSize: 12.5, lineHeight: 18 },
   hint: { color: colors.textSecondary, fontSize: 12.5, lineHeight: 19 },
   footer: {
     backgroundColor: colors.surface,

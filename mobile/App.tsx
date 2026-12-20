@@ -496,7 +496,11 @@ export default function App() {
         media={listingMedia}
         draftBinding={createDraft}
         onBack={goHome}
-        onCreated={navigation.ownListing}
+        onCreated={id => {
+          void home.loadCategories();
+          void home.refresh();
+          navigation.ownListing(id);
+        }}
       />
     );
   } else if (route.name === "own-listing" && state.status === "authenticated") {

@@ -23,6 +23,8 @@ type Props = {
   status: "idle" | "loading" | "ready" | "error";
   disabled?: boolean;
   error?: string;
+  helper?: string;
+  onClose?: () => void;
   onRetry(): void;
 };
 
@@ -34,6 +36,8 @@ export function CatalogSelector({
   status,
   disabled,
   error,
+  helper,
+  onClose,
   onRetry,
 }: Props) {
   const [open, setOpen] = useState(false);
@@ -43,6 +47,7 @@ export function CatalogSelector({
   const close = () => {
     setOpen(false);
     setQuery("");
+    onClose?.();
   };
   useEffect(() => {
     if (disabled || !available) {
@@ -103,11 +108,13 @@ export function CatalogSelector({
           <Text style={styles.link}>Tải lại {label.toLocaleLowerCase("vi")}</Text>
         </Pressable>
       )}
-      {!!error && (
+      {error ? (
         <Text accessibilityLiveRegion="polite" style={styles.error}>
           {error}
         </Text>
-      )}
+      ) : helper ? (
+        <Text style={styles.helper}>{helper}</Text>
+      ) : null}
 
       <Modal
         visible={open && !disabled && available}
@@ -201,6 +208,7 @@ const styles = StyleSheet.create({
   disabled: { opacity: 0.55 },
   invalid: { borderColor: colors.danger, borderWidth: 1.5 },
   error: { color: colors.danger, fontSize: 12.5, lineHeight: 18 },
+  helper: { color: colors.textMuted, fontSize: 12.5, lineHeight: 18 },
   loading: { flexDirection: "row", alignItems: "center", gap: 8 },
   retry: { minHeight: 36, justifyContent: "center" },
   link: { color: colors.primary, fontSize: 14, fontWeight: "700" },

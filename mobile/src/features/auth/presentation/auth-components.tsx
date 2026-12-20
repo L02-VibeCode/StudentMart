@@ -51,10 +51,11 @@ export function AuthLayout({
 export function AuthField({
   label,
   error,
+  helper,
   password,
   multiline,
   ...props
-}: TextInputProps & { label: string; error?: string; password?: boolean }) {
+}: TextInputProps & { label: string; error?: string; helper?: string; password?: boolean }) {
   const [visible, setVisible] = useState(false);
   const [focused, setFocused] = useState(false);
 
@@ -98,11 +99,13 @@ export function AuthField({
           </Pressable>
         )}
       </View>
-      {!!error && (
+      {error ? (
         <Text style={styles.error} accessibilityLiveRegion="polite">
           {error}
         </Text>
-      )}
+      ) : helper ? (
+        <Text style={styles.helper}>{helper}</Text>
+      ) : null}
     </View>
   );
 }
@@ -227,6 +230,7 @@ export const styles = StyleSheet.create({
   },
   link: { color: colors.primary, fontSize: 14, fontWeight: "700" },
   error: { color: colors.danger, fontSize: 13, lineHeight: 19 },
+  helper: { color: colors.textMuted, fontSize: 12.5, lineHeight: 18 },
   errorPanel: {
     borderRadius: radius.md,
     padding: 13,

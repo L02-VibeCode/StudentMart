@@ -34,3 +34,23 @@ it("clears a confirmed draft after handoff and reopens a fresh composer",async()
  await model.submit();await vi.waitFor(()=>expect(binding.getSnapshot().status).toBe("saved"));expect(await binding.finish()).toBe(true);expect(model.getSnapshot().listing).toBeNull();expect(model.getSnapshot().draft.title).toBe("");expect(memory.size).toBe(0);
  await binding.open();expect(binding.getSnapshot().status).toBe("ready");expect(model.draftContent().attempt).toBeNull();binding.dispose();model.dispose();
 });
+
+it("does not save a draft when the form has no changes and removes the draft if edits are cleared",async()=>{
+ const {model,binding,raw,memory}=await setup();
+ await binding.open();
+ await model.loadCatalog();
+ expect(raw.write).not.toHaveBeenCalled();
+ expect(memory.size).toBe(0);
+ expect(binding.getSnapshot().status).toBe("ready");
+
+ model.set("title","Giao trinh Giai tich");
+ await vi.waitFor(()=>expect(binding.getSnapshot().status).toBe("saved"));
+ expect(raw.write).toHaveBeenCalledTimes(1);
+ expect(memory.size).toBe(1);
+
+ model.set("title","");
+ await vi.waitFor(()=>expect(binding.getSnapshot().status).toBe("ready"));
+ expect(raw.remove).toHaveBeenCalledTimes(1);
+ expect(memory.size).toBe(0);
+ binding.dispose();model.dispose();
+});

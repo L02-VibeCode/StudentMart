@@ -11,7 +11,10 @@ export class ListingController {
     private readonly listings: ListingService) { }
     @PublicRoute()
     @Get("catalog/listing-categories")
-    async categories() { return { items: await this.listings.categories() }; }
+    async categories(@Res({ passthrough: true }) reply: FastifyReply) {
+        reply.header("Cache-Control", "no-store");
+        return { items: await this.listings.categories() };
+    }
     @PublicRoute()
     @Get("listings")
     async publicList(@Query() query: unknown, @Res({ passthrough: true }) reply: FastifyReply) {
