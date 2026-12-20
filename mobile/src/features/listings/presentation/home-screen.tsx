@@ -51,6 +51,7 @@ const categoryIcon = (code: string): HomeIconName =>
 export function HomeScreen({
   model,
   onSearch,
+  onFilter,
   onListing,
   onCategories,
   onCreate,
@@ -63,6 +64,7 @@ export function HomeScreen({
 }: {
   model: HomeModel;
   onSearch(intent: HomeSearchIntent): void;
+  onFilter?: () => void;
   onListing(id: string): void;
   onCategories?: () => void;
   onCreate(): void;
@@ -124,26 +126,38 @@ export function HomeScreen({
         </Pressable>
       </View>
 
-      <View style={styles.search}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Tìm kiếm tin đăng"
-          onPress={() => search()}
-          style={styles.searchIcon}
-        >
-          <HomeIcon name="search" color={colors.textMuted} size={18} />
-        </Pressable>
-        <TextInput
-          accessibilityLabel="Tìm kiếm sản phẩm"
-          placeholder="Tìm kiếm sản phẩm..."
-          placeholderTextColor={colors.textMuted}
-          style={styles.searchInput}
-          value={state.query}
-          onChangeText={model.setQuery}
-          maxLength={120}
-          returnKeyType="search"
-          onSubmitEditing={() => search()}
-        />
+      <View style={styles.searchRow}>
+        <View style={styles.search}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Tìm kiếm tin đăng"
+            onPress={() => search()}
+            style={styles.searchIcon}
+          >
+            <HomeIcon name="search" color={colors.textMuted} size={18} />
+          </Pressable>
+          <TextInput
+            accessibilityLabel="Tìm kiếm sản phẩm"
+            placeholder="Tìm kiếm sản phẩm..."
+            placeholderTextColor={colors.textMuted}
+            style={styles.searchInput}
+            value={state.query}
+            onChangeText={model.setQuery}
+            maxLength={120}
+            returnKeyType="search"
+            onSubmitEditing={() => search()}
+          />
+        </View>
+        {onFilter && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Mở bộ lọc sản phẩm"
+            onPress={onFilter}
+            style={({ pressed }) => [styles.filterBtn, pressed && styles.pressed]}
+          >
+            <HomeIcon name="filter" color={colors.textPrimary} size={20} />
+          </Pressable>
+        )}
       </View>
 
       <View style={styles.types}>
@@ -406,7 +420,13 @@ const styles = StyleSheet.create({
     fontWeight: "700",
   },
   pressed: { opacity: 0.78 },
+  searchRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
   search: {
+    flex: 1,
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: colors.surface,
@@ -414,6 +434,16 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     borderRadius: radius.md,
     minHeight: 46,
+  },
+  filterBtn: {
+    width: 46,
+    height: 46,
+    borderRadius: radius.md,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: "center",
+    justifyContent: "center",
   },
   searchIcon: {
     minWidth: 42,

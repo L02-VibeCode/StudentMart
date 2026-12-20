@@ -247,7 +247,7 @@ export function MyListingsScreen({
       />
 
       <BottomNavigation
-        active="create"
+        active="my-listings"
         onHome={onBack}
         onCategories={onCategories ?? onBack}
         onCreate={onCreate}
