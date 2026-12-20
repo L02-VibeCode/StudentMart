@@ -754,6 +754,10 @@ export default function App() {
       <HomeScreen
         model={home}
         onSearch={openSearch}
+        onFilter={() => {
+          openSearch({ query: home.getSnapshot().query.trim(), type: "ALL" });
+          navigation.openFilters();
+        }}
         onListing={navigation.openListing}
         onCategories={goCategories}
         onCreate={goCreate}
