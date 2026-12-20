@@ -52,6 +52,7 @@ export function HomeScreen({
   model,
   onSearch,
   onListing,
+  onCategories,
   onCreate,
   onProfile,
   onChat,
@@ -59,11 +60,11 @@ export function HomeScreen({
   unreadNotifications = 0,
   unreadChatCount = 0,
   message = "",
-  showCategories = false,
 }: {
   model: HomeModel;
   onSearch(intent: HomeSearchIntent): void;
   onListing(id: string): void;
+  onCategories?: () => void;
   onCreate(): void;
   onProfile(): void;
   onChat?: () => void;
@@ -75,7 +76,6 @@ export function HomeScreen({
 }) {
   const state = useSyncExternalStore(model.subscribe, model.getSnapshot);
   const [allCategories, setAllCategories] = useState(false);
-  const [activeTab, setActiveTab] = useState<"home" | "categories">(showCategories ? "categories" : "home");
   const list = useRef<FlatList<Card>>(null);
   const { width, fontScale } = useWindowDimensions();
   const columns = width < 340 || fontScale >= 1.6 ? 1 : 2;
@@ -91,10 +91,6 @@ export function HomeScreen({
       type: "ALL",
       ...(category ? { categoryId: category.id, categoryName: category.name } : {}),
     });
-
-  useEffect(() => {
-    setActiveTab(showCategories ? "categories" : "home");
-  }, [showCategories]);
 
   const categories = allCategories ? state.categories : featuredCategories(state.categories);
 
@@ -333,16 +329,18 @@ export function HomeScreen({
           }
         />
         <BottomNavigation
-          active={activeTab}
+          active="home"
           onHome={() => {
-            setActiveTab("home");
             setAllCategories(false);
             list.current?.scrollToOffset({ offset: 0, animated: true });
           }}
           onCategories={() => {
-            setActiveTab("categories");
-            setAllCategories(false);
-            list.current?.scrollToOffset({ offset: 0, animated: true });
+            if (onCategories) {
+              onCategories();
+            } else {
+              setAllCategories(!allCategories);
+              list.current?.scrollToOffset({ offset: 0, animated: true });
+            }
           }}
           onCreate={onCreate}
           onChat={onChat}

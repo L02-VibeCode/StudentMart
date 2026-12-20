@@ -199,7 +199,7 @@ export function ListingDetailScreen({
                   <Text style={styles.ownerInitials}>{initialsOf(listing.owner.displayName)}</Text>
                 </View>
                 <View style={styles.ownerInfo}>
-                  <Text style={styles.ownerLabel}>Người đăng</Text>
+                  <Text style={styles.ownerLabel}>{owner ? "Người đăng (Bạn)" : "Người đăng"}</Text>
                   <Text style={styles.ownerName}>{listing.owner.displayName}</Text>
                 </View>
                 <Pressable
@@ -214,7 +214,7 @@ export function ListingDetailScreen({
                         )
                   }
                 >
-                  <Text style={styles.link}>Xem hồ sơ</Text>
+                  <Text style={styles.link}>{owner ? "Hồ sơ của tôi" : "Xem hồ sơ"}</Text>
                 </Pressable>
               </View>
             </View>

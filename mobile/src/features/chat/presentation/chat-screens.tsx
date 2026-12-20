@@ -240,9 +240,29 @@ const inboxStyles = StyleSheet.create({
   badgeText: { color: colors.textOnPrimary, fontSize: 11, fontWeight: "700" },
 });
 
-export function ConversationScreen({ id, accountId, repository, onBack }: { id: string; accountId: string; repository: ChatRepository; onBack: () => void }) {
+export function ConversationScreen({
+  id,
+  accountId,
+  repository,
+  onBack,
+  onOpenPeer,
+  blockedPeerIds = [],
+}: {
+  id: string;
+  accountId: string;
+  repository: ChatRepository;
+  onBack: () => void;
+  onOpenPeer?: (peer: { id: string; displayName: string }) => void;
+  blockedPeerIds?: string[];
+}) {
   const [messages, setMessages] = useState<Message[]>([]);
-  const [detail, setDetail] = useState<{ peer: string; listing: string; canSend: boolean } | null>(null);
+  const [detail, setDetail] = useState<{
+    peerId: string;
+    peer: string;
+    listing: string;
+    listingStatus: string;
+    canSend: boolean;
+  } | null>(null);
   const [next, setNext] = useState<string | null>(null);
   const [text, setText] = useState("");
   const [error, setError] = useState("");
@@ -303,7 +323,15 @@ export function ConversationScreen({ id, accountId, repository, onBack }: { id: 
     const currentGeneration = generation.current;
     setError("");
     void repository.conversation(id).then(c => {
-      if (alive.current && generation.current === currentGeneration) setDetail({ peer: c.peer.displayName, listing: c.listing.title, canSend: c.canSend });
+      if (alive.current && generation.current === currentGeneration) {
+        setDetail({
+          peerId: c.peer.id,
+          peer: c.peer.displayName,
+          listing: c.listing.title,
+          listingStatus: c.listing.status ?? "OPEN",
+          canSend: c.canSend,
+        });
+      }
     }).catch(e => { if (alive.current && generation.current === currentGeneration) setError(errorText(e)); });
     await load();
   }
@@ -313,7 +341,15 @@ export function ConversationScreen({ id, accountId, repository, onBack }: { id: 
     const currentGeneration = generation.current;
     loadedInitial.current = false; lastSeq.current = 0; setMessages([]); setNext(null); setDetail(null); setError("");
     void repository.conversation(id).then(c => {
-      if (alive.current && generation.current === currentGeneration) setDetail({ peer: c.peer.displayName, listing: c.listing.title, canSend: c.canSend });
+      if (alive.current && generation.current === currentGeneration) {
+        setDetail({
+          peerId: c.peer.id,
+          peer: c.peer.displayName,
+          listing: c.listing.title,
+          listingStatus: c.listing.status ?? "OPEN",
+          canSend: c.canSend,
+        });
+      }
     }).catch(e => { if (alive.current && generation.current === currentGeneration) setError(errorText(e)); });
     void load();
     const timer = setInterval(() => { void poll(); }, 5000);
@@ -343,21 +379,38 @@ export function ConversationScreen({ id, accountId, repository, onBack }: { id: 
           >
             <Text style={chatStyles.backArrow}>←</Text>
           </Pressable>
-          <View style={chatStyles.headerAvatar}>
-            <Text style={chatStyles.headerAvatarText}>
-              {detail ? initialsOf(detail.peer) : "…"}
-            </Text>
-          </View>
-          <View style={chatStyles.headerInfo}>
-            <Text numberOfLines={1} style={chatStyles.headerName}>
-              {detail?.peer ?? "Đang tải hội thoại…"}
-            </Text>
-            {!!detail && (
-              <Text numberOfLines={1} style={chatStyles.headerListing}>
-                {detail.listing}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={detail ? `Xem thông tin của ${detail.peer}` : "Thông tin người trò chuyện"}
+            disabled={!detail || !onOpenPeer || detail.peerId === accountId}
+            onPress={() => {
+              if (detail && onOpenPeer && detail.peerId !== accountId) {
+                onOpenPeer({ id: detail.peerId, displayName: detail.peer });
+              }
+            }}
+            style={({ pressed }) => [chatStyles.peerTap, pressed && chatStyles.pressed]}
+          >
+            <View style={chatStyles.headerAvatar}>
+              <Text style={chatStyles.headerAvatarText}>
+                {detail ? initialsOf(detail.peer) : "…"}
               </Text>
+            </View>
+            <View style={chatStyles.headerInfo}>
+              <Text numberOfLines={1} style={chatStyles.headerName}>
+                {detail?.peer ?? "Đang tải hội thoại…"}
+              </Text>
+              {!!detail && (
+                <Text numberOfLines={1} style={chatStyles.headerListing}>
+                  {detail.listing}
+                </Text>
+              )}
+            </View>
+            {!!detail && !!onOpenPeer && detail.peerId !== accountId && (
+              <View style={chatStyles.profileChip}>
+                <Text style={chatStyles.profileChipText}>Hồ sơ ›</Text>
+              </View>
             )}
-          </View>
+          </Pressable>
           {!!error && !pending && (
             <Pressable
               accessibilityRole="button"
@@ -422,7 +475,15 @@ export function ConversationScreen({ id, accountId, repository, onBack }: { id: 
         <View style={chatStyles.composerWrap}>
           {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
           {!!detail && !detail.canSend && (
-            <Text style={styles.hint}>Hiện tại bạn chưa thể gửi thêm tin nhắn trong hội thoại này.</Text>
+            <View style={chatStyles.blockedBanner} accessibilityRole="alert">
+              <Text style={chatStyles.blockedBannerText}>
+                {detail.listingStatus === "REMOVED"
+                  ? "Tin đăng này đã bị gỡ. Bạn chỉ có thể xem lại lịch sử trò chuyện."
+                  : blockedPeerIds.includes(detail.peerId)
+                    ? `Bạn đã chặn ${detail.peer}. Hãy bỏ chặn trong Hồ sơ nếu muốn nhắn tin lại.`
+                    : `Bạn đã bị ${detail.peer} chặn. Không thể gửi tin nhắn trong hội thoại này.`}
+              </Text>
+            </View>
           )}
           {!!pending && !sending && (
             <Text style={styles.hint}>Chưa xác nhận đã gửi. Bấm nút gửi để thử lại.</Text>
@@ -488,6 +549,23 @@ const chatStyles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  peerTap: { flex: 1, flexDirection: "row", alignItems: "center", gap: 10 },
+  profileChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: radius.pill,
+    backgroundColor: colors.surfaceMuted,
+  },
+  profileChipText: { fontSize: 12, fontWeight: "600", color: colors.textSecondary },
+  blockedBanner: {
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: radius.md,
+    backgroundColor: colors.dangerBg,
+    borderWidth: 1,
+    borderColor: colors.dangerBorder,
+  },
+  blockedBannerText: { color: colors.danger, fontSize: 13, lineHeight: 19, fontWeight: "500" },
   headerAvatarText: { fontSize: 13.5, fontWeight: "700", color: colors.primaryText },
   headerInfo: { flex: 1, gap: 1 },
   headerName: { fontSize: 16, fontWeight: "700", color: colors.textPrimary },

@@ -1,6 +1,6 @@
 export type Message = { id: string; senderId: string; clientId: string | null; seq: number; body: string; createdAt: string };
 export type MessagePreview = { senderId: string; seq: number; body: string; createdAt: string };
-export type Conversation = { id: string; listing: { id: string; title: string }; peer: { id: string; displayName: string }; lastMessage: MessagePreview | null; unread: number };
+export type Conversation = { id: string; listing: { id: string; title: string; status?: string }; peer: { id: string; displayName: string }; lastMessage: MessagePreview | null; unread: number };
 export type ConversationDetail = Conversation & { canSend: boolean };
 export type ChatRepository = {
   inbox(cursor?: string): Promise<{ items: Conversation[]; nextCursor: string | null }>;
