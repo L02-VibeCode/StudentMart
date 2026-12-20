@@ -215,12 +215,31 @@ function initialsOf(name: string) {
 export default function App() {
   const state = useSyncExternalStore(auth.subscribe, auth.getSnapshot);
   const nav = useSyncExternalStore(navigation.subscribe, navigation.getSnapshot);
-  const conversations = useSyncExternalStore(chatStore.subscribe, chatStore.getSnapshot);
   const moderationState = useSyncExternalStore(moderation.subscribe, moderation.getSnapshot);
   const [overlay, setOverlay] = useState<UiOverlay>(null);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
+  const [unreadChatCount, setUnreadChatCount] = useState(0);
 
-  const unreadChatCount = conversations.reduce((sum, c) => sum + c.unread, 0);
+  useEffect(() => {
+    if (state.status !== "authenticated" || !state.account) {
+      setUnreadChatCount(0);
+      return;
+    }
+    let cancelled = false;
+    void chat
+      .inbox()
+      .then(page => {
+        if (!cancelled) {
+          setUnreadChatCount(page.items.reduce((sum, item) => sum + item.unread, 0));
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setUnreadChatCount(0);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [state.status, state.account?.id, state.epoch, nav.route.name]);
 
   useEffect(() => {
     if (state.status !== "authenticated" || !state.account) {
@@ -561,6 +580,7 @@ export default function App() {
         otpApi={registrationOtp}
         onRegistered={email => navigation.login(email, true)}
         onLogin={() => navigation.login()}
+        onBack={() => { void cancelLogin(); }}
       />
     );
   } else if (route.name === "login") {

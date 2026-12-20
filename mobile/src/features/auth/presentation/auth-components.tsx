@@ -18,17 +18,34 @@ import { HomeIcon } from "../../listings/presentation/home-icon";
 export function AuthLayout({
   title,
   subtitle,
+  onBack,
+  backLabel = "Quay lại trang chủ",
   children,
 }: {
   title: string;
   subtitle: string;
+  onBack?: () => void;
+  backLabel?: string;
   children: ReactNode;
 }) {
   return (
-    <SafeAreaView style={styles.safe}>
+    <SafeAreaView style={styles.safe} edges={["top", "left", "right", "bottom"]}>
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : "height"}>
+        {onBack && (
+          <View style={styles.topBar}>
+            <Pressable
+              onPress={onBack}
+              accessibilityRole="button"
+              accessibilityLabel={backLabel}
+              hitSlop={8}
+              style={({ pressed }) => [styles.backBtn, pressed && styles.pressed]}
+            >
+              <Text style={styles.backArrow}>←</Text>
+            </Pressable>
+          </View>
+        )}
         <ScrollView
-          contentContainerStyle={styles.page}
+          contentContainerStyle={[styles.page, onBack && styles.pageWithTopBar]}
           keyboardShouldPersistTaps="handled"
           automaticallyAdjustKeyboardInsets
         >
@@ -160,11 +177,35 @@ export function AuthButton({
 export const styles = StyleSheet.create({
   flex: { flex: 1 },
   safe: { flex: 1, backgroundColor: colors.surface },
+  topBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 4,
+    width: "100%",
+    maxWidth: 492,
+    alignSelf: "center",
+  },
+  backBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  backArrow: { fontSize: 20, color: colors.textPrimary, fontWeight: "600" },
   page: {
     flexGrow: 1,
     paddingHorizontal: 24,
     paddingVertical: 32,
     alignItems: "center",
+  },
+  pageWithTopBar: {
+    paddingTop: 12,
   },
   content: { width: "100%", maxWidth: 460 },
   brand: {

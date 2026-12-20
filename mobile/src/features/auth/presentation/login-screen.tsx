@@ -3,7 +3,6 @@ import { Pressable, Text, View } from "react-native";
 import { AuthButton, AuthField, AuthLayout, styles } from "./auth-components";
 import { createLoginModel } from "./login-model";
 import type { LoginInput } from "../business/auth";
-import { ConnectionCheck } from "../../../shared/presentation/connection-check";
 
 export function LoginScreen({
   email,
@@ -39,6 +38,7 @@ export function LoginScreen({
     <AuthLayout
       title="Chào mừng bạn quay trở lại!"
       subtitle="Đăng nhập để tiếp tục khám phá, mua bán và trao đổi."
+      onBack={onCancel}
     >
       {created && (
         <View style={styles.notice} accessibilityRole="alert">
@@ -109,10 +109,6 @@ export function LoginScreen({
           <Text style={styles.link}>Đăng ký ngay</Text>
         </Pressable>
       </View>
-      {onCancel && (
-        <AuthButton variant="secondary" label="Quay lại khám phá" onPress={onCancel} />
-      )}
-      {__DEV__ && <ConnectionCheck />}
     </AuthLayout>
   );
 }

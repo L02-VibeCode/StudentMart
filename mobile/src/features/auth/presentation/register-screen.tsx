@@ -3,18 +3,19 @@ import { Pressable, Text, View } from "react-native";
 import type { RegisterAccount, RegistrationOtpApi } from "../business/registration";
 import { createRegistrationModel } from "./registration-model";
 import { AuthButton, AuthField, AuthLayout, styles } from "./auth-components";
-import { ConnectionCheck } from "../../../shared/presentation/connection-check";
 
 export function RegisterScreen({
   register,
   otpApi,
   onRegistered,
   onLogin,
+  onBack,
 }: {
   register: RegisterAccount;
   otpApi?: RegistrationOtpApi;
   onRegistered: (email: string) => void;
   onLogin: () => void;
+  onBack?: () => void;
 }) {
   const [model] = useState(() => createRegistrationModel(register, onRegistered, otpApi));
   const { step, form, fields, submitting, resending, message, notice, challenge, otpCode, otpError } =
@@ -43,6 +44,8 @@ export function RegisterScreen({
       <AuthLayout
         title="Xác thực email đăng ký"
         subtitle={`Nhập mã OTP gồm 6 chữ số đã gửi tới ${challenge.maskedEmail} để hoàn tất tạo tài khoản.`}
+        onBack={model.backToForm}
+        backLabel="Quay lại sửa thông tin đăng ký"
       >
         {!!notice && !message && (
           <View style={styles.notice} accessibilityLiveRegion="polite">
@@ -118,6 +121,7 @@ export function RegisterScreen({
     <AuthLayout
       title="Tạo tài khoản StudentMart"
       subtitle="Tham gia cộng đồng mua bán đồ cũ dành cho sinh viên."
+      onBack={onBack}
     >
       {!!message && (
         <View style={styles.errorPanel} accessibilityRole="alert">
@@ -201,7 +205,6 @@ export function RegisterScreen({
           <Text style={styles.link}>Đăng nhập</Text>
         </Pressable>
       </View>
-      {__DEV__ && <ConnectionCheck />}
     </AuthLayout>
   );
 }
