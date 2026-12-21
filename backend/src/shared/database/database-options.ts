@@ -12,6 +12,7 @@ import { AvatarCleanup } from "../../modules/accounts/business/avatar-cleanup.en
 import { RegistrationOtpChallenge } from "../../modules/accounts/business/registration-otp.entity";
 import { School, Area } from "../../modules/accounts/business/catalog.entity";
 import { AuthSession } from "../../modules/auth/business/auth-session.entity";
+import { PasswordResetOtpChallenge } from "../../modules/auth/business/password-reset-otp.entity";
 import { SchoolEmailDomain, SchoolEmailOtp, SchoolEmailVerification } from "../../modules/verification/business/school-email.entity";
 import type { AppConfig } from "../config/env";
 
@@ -22,7 +23,7 @@ export function databaseOptions(config: AppConfig): DataSourceOptions {
   return {
     type: "postgres",
     url: config.DATABASE_URL,
-    entities: [Listing,ListingImage,ListingCategory,ListingMutation,ListingMedia, Account, RegistrationOtpChallenge, AuthSession, School, Area, AvatarCleanup, Conversation, ConversationParticipant, ChatMessage, AccountBlock, Report, Notification, DevicePushToken, NotificationPreference,
+    entities: [Listing,ListingImage,ListingCategory,ListingMutation,ListingMedia, Account, RegistrationOtpChallenge, AuthSession, PasswordResetOtpChallenge, School, Area, AvatarCleanup, Conversation, ConversationParticipant, ChatMessage, AccountBlock, Report, Notification, DevicePushToken, NotificationPreference,
       SchoolEmailDomain, SchoolEmailOtp, SchoolEmailVerification],
     migrations: [join(__dirname, "migrations", "*.js")],
     migrationsTableName: "typeorm_migrations",

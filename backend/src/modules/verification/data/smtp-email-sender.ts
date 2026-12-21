@@ -22,6 +22,16 @@ export function registrationOtpMessage(code: string, expiresInMinutes: number) {
   };
 }
 
+export function passwordResetOtpMessage(code: string, expiresInMinutes: number) {
+  const expiry = `Mã đặt lại mật khẩu có hiệu lực trong ${expiresInMinutes} phút.`;
+  const notice = "Nếu bạn không yêu cầu đặt lại mật khẩu StudentMart, hãy bỏ qua email này.";
+  return {
+    subject: "Mã OTP đặt lại mật khẩu StudentMart",
+    text: `Mã OTP đặt lại mật khẩu của bạn là: ${code}\n${expiry}\n${notice}`,
+    html: `<p>Bạn vừa yêu cầu đặt lại mật khẩu trên <strong>StudentMart</strong>.</p><p>Mã OTP của bạn là:</p><p style="font-size:24px;font-weight:bold;letter-spacing:4px;">${code}</p><p>${expiry}</p><p>${notice}</p>`,
+  };
+}
+
 export class SmtpEmailSender implements EmailSender {
   private readonly transport;
   private readonly from;
@@ -61,6 +71,15 @@ export class SmtpEmailSender implements EmailSender {
     if (!this.transport) throw new Error("SMTP unavailable");
     try {
       await this.transport.sendMail({ from: this.from, to, ...registrationOtpMessage(code, expiresInMinutes) });
+    } catch {
+      throw new Error("SMTP delivery failed");
+    }
+  }
+
+  async sendPasswordResetOtp(to: string, code: string, expiresInMinutes: number) {
+    if (!this.transport) throw new Error("SMTP unavailable");
+    try {
+      await this.transport.sendMail({ from: this.from, to, ...passwordResetOtpMessage(code, expiresInMinutes) });
     } catch {
       throw new Error("SMTP delivery failed");
     }

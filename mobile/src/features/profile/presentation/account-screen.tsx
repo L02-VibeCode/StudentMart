@@ -20,6 +20,7 @@ type Props = {
   onEdit: () => void;
   onVerify: () => void;
   onMyListings: () => void;
+  onChangePassword?: () => void;
   onNotificationSettings?: () => void;
   onBlockedUsers?: () => void;
   unreadChatCount?: number;
@@ -85,6 +86,7 @@ export function AccountScreen({
   onEdit,
   onVerify,
   onMyListings,
+  onChangePassword,
   onNotificationSettings,
   onBlockedUsers,
   unreadChatCount = 0,
@@ -200,6 +202,13 @@ export function AccountScreen({
                     status={isVerified ? "Đã xác thực" : "Chưa xác thực"}
                     onPress={onVerify}
                   />
+                  {onChangePassword ? (
+                    <SettingRow
+                      icon="eye"
+                      label="Đổi mật khẩu"
+                      onPress={onChangePassword}
+                    />
+                  ) : null}
                   <SettingRow
                     icon="bell"
                     label="Cài đặt thông báo"

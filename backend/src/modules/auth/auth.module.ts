@@ -3,7 +3,9 @@ import { DataSource } from "typeorm";
 import { APP_GUARD } from "@nestjs/core";
 import type { AppConfig } from "../../shared/config/env";
 import { AuthService } from "./business/auth.service";
+import { PasswordService } from "./business/password.service";
 import { LoginRateLimiter } from "./business/login-rate-limiter";
+import { SmtpEmailSender } from "../verification/data/smtp-email-sender";
 import { AvatarController } from "../accounts/presentation/avatar.controller";
 import { AvatarService } from "../accounts/business/avatar.service";
 import { AVATAR_STORAGE, type AvatarStorage } from "../accounts/business/avatar-storage";
@@ -19,6 +21,7 @@ import { LOGOUT_CLEANUP_HOOKS, type LogoutCleanupHook } from "./business/logout-
 export class AuthModule {
   static register(config: AppConfig): DynamicModule {
     if (!config.AUTH_RATE_LIMIT_SECRET) throw new Error("Configure AUTH_RATE_LIMIT_SECRET before starting authentication");
+    const emailSender = new SmtpEmailSender(config);
     return {
       module: AuthModule, controllers: [AuthController, ProfileController, AvatarController],
       providers: [
@@ -27,11 +30,12 @@ export class AuthModule {
         { provide: ProfileService, inject: [DataSource], useFactory: (source: DataSource) => new ProfileService(source) },
         { provide: LOGOUT_CLEANUP_HOOKS, useValue: [] },
         { provide: AuthService, inject: [DataSource, LOGOUT_CLEANUP_HOOKS], useFactory: (source: DataSource, hooks: LogoutCleanupHook[]) => new AuthService(source, new LoginRateLimiter(config.AUTH_RATE_LIMIT_SECRET!), hooks) },
+        { provide: PasswordService, inject: [DataSource], useFactory: (source: DataSource) => new PasswordService(source, emailSender, config.AUTH_RATE_LIMIT_SECRET!) },
         SessionGuard, ResourceAccessGuard,
         { provide: APP_GUARD, useExisting: SessionGuard },
         { provide: APP_GUARD, useExisting: ResourceAccessGuard },
       ],
-      exports: [AuthService, LOGOUT_CLEANUP_HOOKS],
+      exports: [AuthService, PasswordService, LOGOUT_CLEANUP_HOOKS],
     };
   }
 }
