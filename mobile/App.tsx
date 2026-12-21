@@ -40,6 +40,9 @@ import { API_URL } from "./src/shared/config/env";
 import { createRegistrationApi, createRegistrationOtpApi } from "./src/features/auth/data/registration-api";
 import { RegisterScreen } from "./src/features/auth/presentation/register-screen";
 import { LoginScreen } from "./src/features/auth/presentation/login-screen";
+import { ForgotPasswordScreen } from "./src/features/auth/presentation/forgot-password-screen";
+import { ChangePasswordScreen } from "./src/features/auth/presentation/change-password-screen";
+import { createPasswordApi } from "./src/features/auth/data/password-api";
 import { createAuthApi } from "./src/features/auth/data/auth-api";
 import { credentialStore } from "./src/features/auth/data/native-credential-store";
 import { createAuthCoordinator } from "./src/features/auth/business/auth-coordinator";
@@ -78,6 +81,7 @@ const register = createRegistrationApi(API_URL);
 const registrationOtp = createRegistrationOtpApi(API_URL);
 const accountResources = createAccountLogoutResources();
 const auth = createAuthCoordinator(createAuthApi(API_URL), credentialStore, Date.now, accountResources);
+const passwordApi = createPasswordApi(API_URL, auth);
 const notificationsRepository = createNotificationsRepository(API_URL, auth);
 const notificationModels = new Map<string, ReturnType<typeof createNotificationsModel>>();
 function notificationsFor(accountId: string, epoch: number) {
@@ -201,7 +205,9 @@ type UiOverlay =
   | { name: "report"; target: ReportTarget }
   | { name: "user-profile"; user: PublicUserTarget }
   | { name: "blocked-users" }
-  | { name: "notification-settings" };
+  | { name: "notification-settings" }
+  | { name: "forgot-password"; initialEmail?: string }
+  | { name: "change-password" };
 
 function initialsOf(name: string) {
   return name.trim().split(/\s+/).slice(0, 2).map(p => p[0]?.toUpperCase() ?? "").join("") || "SM";
@@ -420,6 +426,31 @@ export default function App() {
         unreadChatCount={unreadChatCount}
       />
     );
+  } else if (overlay?.name === "forgot-password") {
+    screen = (
+      <ForgotPasswordScreen
+        initialEmail={overlay.initialEmail}
+        api={passwordApi}
+        onBack={() => setOverlay(null)}
+        onCompleted={resetEmail => {
+          setOverlay(null);
+          navigation.login(resetEmail, false);
+        }}
+      />
+    );
+  } else if (overlay?.name === "change-password") {
+    screen = (
+      <ChangePasswordScreen
+        api={passwordApi}
+        onBack={() => setOverlay(null)}
+        onHome={goHome}
+        onCategories={goCategories}
+        onCreate={goCreate}
+        onChat={goChat}
+        onProfile={goProfile}
+        unreadChatCount={unreadChatCount}
+      />
+    );
   } else if (state.status === "checking" || (route.name === "recovery" && state.status !== "guest" && state.status !== "authenticated")) {
     screen = <AuthRecoveryScreen state={state} auth={auth} onBrowse={goHome} />;
   } else if (nav.resuming) {
@@ -483,6 +514,7 @@ export default function App() {
         onMyListings={() => { void navigation.request({ action: "openMyListings" }); }}
         onEdit={() => navigation.profileDestination("edit")}
         onVerify={() => navigation.profileDestination("verification")}
+        onChangePassword={() => setOverlay({ name: "change-password" })}
         onNotificationSettings={() => setOverlay({ name: "notification-settings" })}
         onBlockedUsers={() => setOverlay({ name: "blocked-users" })}
         unreadChatCount={unreadChatCount}
@@ -633,6 +665,7 @@ export default function App() {
         login={login}
         notice={nav.message || state.message}
         onRegister={navigation.register}
+        onForgotPassword={() => setOverlay({ name: "forgot-password", initialEmail: route.email })}
         onCancel={() => { void cancelLogin(); }}
       />
     );

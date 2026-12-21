@@ -9,6 +9,7 @@ export function LoginScreen({
   created,
   login,
   onRegister,
+  onForgotPassword,
   onCancel,
   notice = "",
 }: {
@@ -16,6 +17,7 @@ export function LoginScreen({
   created: boolean;
   login: (input: LoginInput) => Promise<void>;
   onRegister: () => void;
+  onForgotPassword?: () => void;
   onCancel?: () => void;
   notice?: string;
 }) {
@@ -81,6 +83,18 @@ export function LoginScreen({
           void model.submit();
         }}
       />
+      {onForgotPassword ? (
+        <View style={{ alignItems: "flex-end", marginTop: -8 }}>
+          <Pressable
+            onPress={onForgotPassword}
+            disabled={state.submitting}
+            accessibilityRole="button"
+            style={styles.textButton}
+          >
+            <Text style={styles.link}>Quên mật khẩu?</Text>
+          </Pressable>
+        </View>
+      ) : null}
       <View style={{ marginTop: 6 }}>
         <AuthButton
           label={

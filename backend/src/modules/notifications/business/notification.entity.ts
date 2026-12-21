@@ -13,7 +13,8 @@ export type NotificationType =
   | "LISTING_REMOVED"
   | "PROFILE_UPDATED"
   | "AVATAR_UPDATED"
-  | "SCHOOL_VERIFIED";
+  | "SCHOOL_VERIFIED"
+  | "PASSWORD_CHANGED";
 
 @Entity({ name: "Notification" })
 @Index("UQ_Notification_recipient_message", ["recipientId", "messageId"], {
@@ -24,7 +25,7 @@ export type NotificationType =
 @Index("IDX_Notification_unread", ["recipientId"], { where: '"readAt" IS NULL' })
 @Check(
   "CHK_Notification_type",
-  `"type" IN ('NEW_MESSAGE','LISTING_CREATED','LISTING_UPDATED','LISTING_CLOSED','LISTING_COMPLETED','LISTING_REMOVED','PROFILE_UPDATED','AVATAR_UPDATED','SCHOOL_VERIFIED')`,
+  `"type" IN ('NEW_MESSAGE','LISTING_CREATED','LISTING_UPDATED','LISTING_CLOSED','LISTING_COMPLETED','LISTING_REMOVED','PROFILE_UPDATED','AVATAR_UPDATED','SCHOOL_VERIFIED','PASSWORD_CHANGED')`,
 )
 @Check("CHK_Notification_category", `"category" IN ('MESSAGE', 'LISTING', 'ACCOUNT')`)
 @Check("CHK_Notification_seq", '"seq" IS NULL OR "seq" >= 1')
