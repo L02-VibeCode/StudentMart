@@ -9,6 +9,7 @@ import { ListingsModule } from "./modules/listings/listings.module";
 import { ModerationModule } from "./modules/moderation/moderation.module";
 import { NotificationsModule } from "./modules/notifications/notifications.module";
 import { UsersModule } from "./modules/users/users.module";
+import { AnalyticsModule } from "./modules/analytics/analytics.module";
 import type { AppConfig } from "./shared/config/env";
 import { databaseOptions } from "./shared/database/database-options";
 
@@ -28,6 +29,7 @@ export class AppModule {
             ModerationModule.register(config),
             NotificationsModule.register(config),
             UsersModule,
+            AnalyticsModule,
           ]
         : [],
     };

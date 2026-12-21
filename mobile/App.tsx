@@ -34,9 +34,11 @@ import { createProfileEditModel } from "./src/features/profile/business/profile-
 import { createProfileEditRepository } from "./src/features/profile/data/profile-edit-repository";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { ActivityIndicator, Alert, AppState, BackHandler } from "react-native";
+import { ActivityIndicator, Alert, AppState, BackHandler, Platform } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { API_URL } from "./src/shared/config/env";
+import { createAnalyticsClient } from "./src/shared/analytics/analytics-client";
+import { AppErrorBoundary } from "./src/shared/analytics/app-error-boundary";
 import { createRegistrationApi, createRegistrationOtpApi } from "./src/features/auth/data/registration-api";
 import { RegisterScreen } from "./src/features/auth/presentation/register-screen";
 import { LoginScreen } from "./src/features/auth/presentation/login-screen";
@@ -81,6 +83,12 @@ const register = createRegistrationApi(API_URL);
 const registrationOtp = createRegistrationOtpApi(API_URL);
 const accountResources = createAccountLogoutResources();
 const auth = createAuthCoordinator(createAuthApi(API_URL), credentialStore, Date.now, accountResources);
+const analytics = createAnalyticsClient({
+  apiOrigin: API_URL,
+  platform: Platform.OS === "ios" ? "ios" : Platform.OS === "android" ? "android" : "web",
+  appVersion: "0.1.0",
+  sentryDsn: process.env.EXPO_PUBLIC_SENTRY_DSN,
+});
 const passwordApi = createPasswordApi(API_URL, auth);
 const notificationsRepository = createNotificationsRepository(API_URL, auth);
 const loadNotificationPreferences = () => notificationsRepository.getPreferences!();
@@ -117,6 +125,10 @@ const navigation = createSessionNavigation(auth, {
 });
 
 function openSearch(intent: HomeSearchIntent) {
+  analytics.track("SEARCH_PERFORMED", "home", {
+    type: intent.type,
+    hasQuery: !!intent.query.trim(),
+  });
   search.open(intent);
   navigation.openHomeSearch(intent);
 }
@@ -303,7 +315,28 @@ export default function App() {
     }
   }, [state.status, state.account?.id, state.epoch]);
 
-  useEffect(() => { void auth.restore(); }, []);
+  useEffect(() => {
+    void auth.restore();
+    analytics.track("APP_OPEN", "root");
+    const globalErrors = (globalThis as { ErrorUtils?: { getGlobalHandler?: () => ((err: unknown, isFatal?: boolean) => void) | undefined; setGlobalHandler?: (fn: (err: unknown, isFatal?: boolean) => void) => void } }).ErrorUtils;
+    if (globalErrors?.setGlobalHandler) {
+      const previous = globalErrors.getGlobalHandler?.();
+      globalErrors.setGlobalHandler((err, isFatal) => {
+        analytics.trackError(isFatal ? "APP_CRASH" : "JS_ERROR", navigation.getSnapshot().route.name, err);
+        previous?.(err, isFatal);
+      });
+    }
+  }, []);
+
+  useEffect(() => {
+    const activeScreen = overlay?.name ?? nav.route.name;
+    analytics.trackScreen(activeScreen);
+    if (activeScreen === "listing") analytics.track("LISTING_VIEWED", "listing");
+    if (activeScreen === "compose") analytics.track("COMPOSE_OPENED", "compose");
+    if (activeScreen === "inbox" || activeScreen === "conversation") {
+      analytics.track("CHAT_OPENED", activeScreen);
+    }
+  }, [nav.route.name, overlay?.name]);
 
   useEffect(() => {
     const currentKey = state.status === "authenticated" && state.account ? `${state.account.id}:${state.epoch}` : null;
@@ -311,6 +344,9 @@ export default function App() {
   }, [state.status, state.account?.id, state.epoch]);
   useEffect(() => {
     const subscription = AppState.addEventListener("change", next => {
+      if (next !== "active") {
+        void analytics.flush();
+      }
       // Guest forms have no credential to revalidate; keep autofill/background transitions from discarding them.
       if (next === "active" && ["inbox", "conversation", "profile-edit", "listing-media", "compose", "listing-edit"].includes(navigation.getSnapshot().route.name) && auth.getSnapshot().status === "authenticated") {
         // Revalidate without replacing the epoch/draft when the system image picker returns.
@@ -593,6 +629,7 @@ export default function App() {
         draftBinding={createDraft}
         onBack={goHome}
         onCreated={id => {
+          analytics.track("LISTING_CREATED", "compose");
           void home.loadCategories();
           void home.refresh();
           navigation.ownListing(id);
@@ -792,11 +829,17 @@ export default function App() {
     );
   }
   return (
-    <SafeAreaProvider>
-      <StatusBar style="dark" />
-      <InboxNavigationContext.Provider value={goChat}>
-        {screen}
-      </InboxNavigationContext.Provider>
-    </SafeAreaProvider>
+    <AppErrorBoundary
+      onError={error => {
+        analytics.trackError("APP_CRASH", overlay?.name ?? nav.route.name, error);
+      }}
+    >
+      <SafeAreaProvider>
+        <StatusBar style="dark" />
+        <InboxNavigationContext.Provider value={goChat}>
+          {screen}
+        </InboxNavigationContext.Provider>
+      </SafeAreaProvider>
+    </AppErrorBoundary>
   );
 }

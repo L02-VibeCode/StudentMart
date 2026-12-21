@@ -5,6 +5,7 @@ import { AccountBlock, Report } from "../../modules/moderation/business/moderati
 import { Notification } from "../../modules/notifications/business/notification.entity";
 import { DevicePushToken } from "../../modules/notifications/business/device-push-token.entity";
 import { NotificationPreference } from "../../modules/notifications/business/notification-preference.entity";
+import { AnalyticsEvent } from "../../modules/analytics/business/analytics-event.entity";
 import { join } from "node:path";
 import type { DataSourceOptions } from "typeorm";
 import { Account } from "../../modules/accounts/business/account.entity";
@@ -23,7 +24,7 @@ export function databaseOptions(config: AppConfig): DataSourceOptions {
   return {
     type: "postgres",
     url: config.DATABASE_URL,
-    entities: [Listing,ListingImage,ListingCategory,ListingMutation,ListingMedia, Account, RegistrationOtpChallenge, AuthSession, PasswordResetOtpChallenge, School, Area, AvatarCleanup, Conversation, ConversationParticipant, ChatMessage, AccountBlock, Report, Notification, DevicePushToken, NotificationPreference,
+    entities: [Listing,ListingImage,ListingCategory,ListingMutation,ListingMedia, Account, RegistrationOtpChallenge, AuthSession, PasswordResetOtpChallenge, School, Area, AvatarCleanup, Conversation, ConversationParticipant, ChatMessage, AccountBlock, Report, Notification, DevicePushToken, NotificationPreference, AnalyticsEvent,
       SchoolEmailDomain, SchoolEmailOtp, SchoolEmailVerification],
     migrations: [join(__dirname, "migrations", "*.js")],
     migrationsTableName: "typeorm_migrations",
