@@ -5,8 +5,9 @@ export const LINKS = {
   wiki: 'https://github.com/L02-VibeCode/StudentMart/wiki',
   board: 'https://github.com/orgs/L02-VibeCode/projects/1',
   report: 'https://github.com/L02-VibeCode/StudentMart/blob/main/report/main.pdf',
-  // TODO: dán link Figma (quyền "Anyone with the link → can view") vào đây.
-  // Để trống thì thẻ Figma sẽ không hiển thị.
+  apk: 'https://github.com/L02-VibeCode/StudentMart/releases/latest',
+  apiDocs: 'https://studentmart-api.tungnt89.ggff.net/api/docs',
+  feedback: 'https://github.com/L02-VibeCode/StudentMart/issues/new?title=G%C3%B3p%20%C3%BD%20StudentMart%20v1.0.0',
   figma:
     'https://www.figma.com/design/LGiEoRFkoVCTuTg0QHRxIm/StudentMart---Mobile-App-UI?node-id=8-307&t=gMFgo5DVrmJC2vGT-0',
   org: 'https://github.com/L02-VibeCode',
@@ -22,15 +23,15 @@ export const NAV = [
 ]
 
 export const HERO = {
-  badge: 'MVP · CO3043 · HK261',
+  badge: 'Release v1.0.0 · CO3043 · HK261',
   title: 'Đồ cũ quanh trường,',
   titleAccent: 'tìm trong vài phút.',
   lead:
     'StudentMart là chợ C2C dành riêng cho sinh viên Làng Đại học ĐHQG TP.HCM. Đăng tin có cấu trúc, lọc đúng nhu cầu, rồi nhắn thẳng cho người bán ở khu bên cạnh.',
-  primary: { label: 'Xem giao diện', href: '#showcase' },
-  secondary: { label: 'Tài liệu dự án', href: LINKS.wiki },
+  primary: { label: 'Tải Android APK (v1.0.0)', href: LINKS.apk },
+  secondary: { label: 'Gửi góp ý trải nghiệm', href: LINKS.feedback },
   chips: ['Bán', 'Tìm mua', 'Trao đổi'],
-  note: 'Không phí trung gian · Hai bên tự hẹn gặp, kiểm tra hàng và thanh toán.',
+  note: 'Cài đặt Android 13+: Tải file .apk → Bật "Cài đặt ứng dụng không rõ nguồn gốc" → Mở file cài đặt và đăng ký tài khoản trực tiếp bằng email (tự xác minh email .edu.vn).',
   artAlt:
     'Banner StudentMart: điện thoại hiển thị danh sách đồ cũ như sách, ba lô, bàn phím và quạt, cùng các biểu tượng vị trí quanh khuôn viên trường.',
   stats: [
@@ -289,16 +290,28 @@ export const TEAM = [
 
 export const DOCS = [
   {
-    title: 'GitHub Repository',
-    text: 'Mã nguồn mobile (React Native + Expo) và backend (NestJS + PostgreSQL).',
-    href: LINKS.repo,
-    icon: 'github',
+    title: 'Tải ứng dụng Android APK (v1.0.0)',
+    text: 'Bản cài đặt chính thức cho Android 13+ (API 33), kết nối trực tiếp máy chủ StudentMart 24/7.',
+    href: LINKS.apk,
+    icon: 'file',
   },
   {
-    title: 'Wiki tài liệu',
-    text: 'Nghiên cứu người dùng, quyết định sản phẩm, phạm vi MVP, yêu cầu và luồng sử dụng.',
-    href: LINKS.wiki,
+    title: 'Kênh gửi phản hồi & góp ý',
+    text: 'Gửi nhận xét trải nghiệm, báo lỗi hoặc đề xuất tính năng cho nhóm phát triển.',
+    href: LINKS.feedback,
     icon: 'book',
+  },
+  {
+    title: 'Backend API & Swagger Docs (Live)',
+    text: 'Máy chủ NestJS + PostgreSQL vận hành 24/7 tại studentmart-api.tungnt89.ggff.net.',
+    href: LINKS.apiDocs,
+    icon: 'layout',
+  },
+  {
+    title: 'GitHub Repository',
+    text: 'Mã nguồn mobile (React Native + Expo), backend (NestJS + PostgreSQL) và tài liệu AI_ASSISTANCE.md.',
+    href: LINKS.repo,
+    icon: 'github',
   },
   {
     title: 'Project board',

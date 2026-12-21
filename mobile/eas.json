@@ -1,12 +1,25 @@
 {
-  "cli": { "version": "27.10.0", "appVersionSource": "remote" },
+  "cli": {
+    "version": ">= 14.0.0",
+    "appVersionSource": "local"
+  },
   "build": {
+    "preview": {
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://studentmart-api.tungnt89.ggff.net"
+      }
+    },
     "production": {
-      "environment": "production",
-      "distribution": "store",
-      "autoIncrement": true,
-      "node": "24.3.0",
-      "pnpm": "10.34.3"
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://studentmart-api.tungnt89.ggff.net"
+      }
     }
   }
 }

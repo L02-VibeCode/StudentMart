@@ -1,10 +1,21 @@
 # StudentMart
 
+## Production Deployment & Release (Assignment 3)
+
+- **Live Backend API (24/7)**: `https://studentmart-api.tungnt89.ggff.net`
+  - Health check: `https://studentmart-api.tungnt89.ggff.net/health`
+  - Swagger API Docs: `https://studentmart-api.tungnt89.ggff.net/api/docs`
+  - Usage & Reliability Analytics Summary: `https://studentmart-api.tungnt89.ggff.net/api/v1/analytics/summary?days=7`
+- **Self-hosted Deployment Guide (Synology NAS + Docker + Cloudflare Tunnel)**: [infra/DEPLOY_NAS.md](infra/DEPLOY_NAS.md) & [infra/compose.nas.yml](infra/compose.nas.yml)
+- **Android APK Build (EAS Build)**: configured in [mobile/app.json](mobile/app.json) and [mobile/eas.json](mobile/eas.json) (`cd mobile && npx eas-cli build -p android --profile preview`)
+- **AI Assistance Disclosure**: [AI_ASSISTANCE.md](AI_ASSISTANCE.md)
+- **Manual Testing & QA Record**: [script-test.md](script-test.md)
+
 ## Local development
 
 GitHub workflows and agent skills are local-only: `.github/` and `.agents/` are excluded from Git. Automatic CI/CD is not configured by this branch; run the checks below locally. See [CI/CD reference and current status](docs/ci-cd.md).
 
-The starter uses **React Native 0.89 + Expo (SDK 59)** in `mobile/` and **NestJS 11 + Fastify** in `backend/`, both with TypeScript. Use Node.js 22.13+ on the 22.x line, 24.3+ on the 24.x line, or 26+, with pnpm 10.34.3. The root pnpm workspace manages both applications with one `pnpm-lock.yaml`.
+The application uses **React Native 0.88.2 + Expo (SDK 58)** in `mobile/` (compatible with current Android/iOS Expo Go and Android 13+ APK builds) and **NestJS 11 + Fastify + TypeORM + PostgreSQL** in `backend/`, both with TypeScript. Use Node.js 22.13+ on the 22.x line, 24.3+ on the 24.x line, or 26+, with pnpm 10.34.3. The root pnpm workspace manages both applications with one `pnpm-lock.yaml`.
 
 ```sh
 pnpm run setup
