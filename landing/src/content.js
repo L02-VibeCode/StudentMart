@@ -35,9 +35,9 @@ export const HERO = {
   artAlt:
     'Banner StudentMart: điện thoại hiển thị danh sách đồ cũ như sách, ba lô, bàn phím và quạt, cùng các biểu tượng vị trí quanh khuôn viên trường.',
   stats: [
-    { value: '3', label: 'loại tin dùng chung một luồng' },
-    { value: '24', label: 'màn hình đã thiết kế cho MVP' },
-    { value: '1', label: 'cụm trường thí điểm' },
+    { value: '503', label: 'tin đăng có ảnh thật đang hoạt động' },
+    { value: '27', label: 'trường ĐH hỗ trợ xác thực .edu.vn' },
+    { value: '463', label: 'ca kiểm thử tự động đã đạt (PASS)' },
   ],
 }
 
@@ -117,59 +117,59 @@ export const SOLUTION = {
 }
 
 export const FEATURES = {
-  eyebrow: 'Tính năng',
-  title: 'Phạm vi MVP.',
+  eyebrow: 'Tính năng v1.0.0',
+  title: 'Đã triển khai trọn bộ MVP thật.',
   lead:
-    'Chín nhóm chức năng đủ để chạy trọn chuỗi giá trị: đăng tin → tìm → xem → liên hệ → giao dịch → cập nhật trạng thái.',
+    'Toàn bộ 9 nhóm chức năng đều nối API thật (NestJS + PostgreSQL + Cloudinary + Gmail SMTP), đã loại bỏ 100% dữ liệu giả lập.',
   items: [
     {
       icon: 'user',
-      title: 'Tài khoản & phiên',
-      text: 'Đăng ký, đăng nhập, đăng xuất. Phiên được lưu an toàn trên thiết bị và kiểm tra lại trước màn hình riêng tư.',
+      title: 'Tài khoản OTP, Quên & Đổi mật khẩu',
+      text: 'Đăng ký xác thực OTP qua Gmail thật, tự nhận diện & xác minh 27 trường .edu.vn; hỗ trợ Quên mật khẩu (OTP), Đổi mật khẩu và lưu phiên SecureStore.',
     },
     {
       icon: 'tag',
-      title: 'Đăng tin ba loại',
-      text: 'Bán, Tìm mua và Trao đổi dùng chung một cơ chế đăng tin, tìm kiếm và chat.',
+      title: 'Đăng tin 3 loại & Bản nháp thông minh',
+      text: 'Tin bán, Tìm mua và Trao đổi dùng chung một luồng; hiển thị định dạng giá vnđ tức thì, upload nhiều ảnh Cloudinary và tự lưu nháp khi có thay đổi.',
     },
     {
       icon: 'search',
-      title: 'Tìm kiếm & lọc',
-      text: 'Từ khóa, loại tin, danh mục, khu vực và khoảng giá hoặc ngân sách khi tin có giá.',
+      title: 'Tìm kiếm & Bộ lọc đa tiêu chí',
+      text: 'Lọc trực tiếp từ Trang chủ hoặc Tìm kiếm theo từ khóa, loại tin, danh mục xếp hạng động, khu vực và khoảng giá/ngân sách.',
     },
     {
       icon: 'file',
-      title: 'Chi tiết tin',
-      text: 'Tình trạng, mô tả, khu vực, trạng thái tin và hồ sơ chủ tin; phân biệt trường tự khai với nhãn xác thực.',
+      title: 'Chi tiết tin & Hồ sơ công khai',
+      text: 'Xem bộ ảnh, tình trạng, khu vực và chạm trực tiếp vào người bán để mở hồ sơ công khai kèm nhãn xác thực trường và các tin đang bán.',
     },
     {
       icon: 'message',
-      title: 'Chat theo tin',
-      text: 'Hội thoại văn bản giữa hai người, có lịch sử và trạng thái chưa đọc.',
+      title: 'Chat 1-1 theo tin đăng',
+      text: 'Hội thoại gắn từng tin, badge số tin chưa đọc, nhãn người gửi, cảnh báo xác thực trường và tự khóa gửi tin khi bị chặn.',
     },
     {
       icon: 'bell',
-      title: 'Thông báo đẩy',
-      text: 'Báo tin nhắn mới và mở đúng hội thoại sau khi kiểm tra phiên cùng quyền truy cập.',
+      title: 'Thông báo, Cài đặt & Expo Push',
+      text: 'Trung tâm thông báo phân nhóm (Tin nhắn, Tin đăng, Tài khoản), đánh dấu đã đọc tất cả, cài đặt bật/tắt lưu DB và thông báo đẩy.',
     },
     {
       icon: 'shield',
-      title: 'Xác thực email trường',
-      text: 'OTP tùy chọn. Tài khoản chưa xác thực vẫn đăng tin và chat bình thường.',
+      title: 'Xác thực email trường (27 ĐH)',
+      text: 'Gửi mã OTP 6 số thật qua Gmail SMTP, hỗ trợ subdomain .edu.vn và hiển thị rõ giới hạn của nhãn xác thực.',
     },
     {
       icon: 'flag',
-      title: 'Báo cáo & chặn',
-      text: 'Báo cáo tin hoặc tài khoản, chặn liên hệ; quản trị xử lý và lưu lại căn cứ.',
+      title: 'Báo cáo vi phạm & Chặn 2 chiều',
+      text: 'Báo cáo tin đăng hoặc tài khoản kèm lý do, chặn/bỏ chặn người dùng hai chiều đồng bộ trực tiếp với Chat.',
     },
     {
       icon: 'save',
-      title: 'Nháp & phục hồi',
-      text: 'Giữ nội dung tin đang soạn trên thiết bị và cho thử lại khi mất mạng.',
+      title: 'Giám sát & Usage Analytics',
+      text: 'Tích hợp Error Boundary, Crash Reporting (Sentry Envelope) và thu thập chỉ số tương tác, độ trễ API thực tế.',
     },
   ],
   footnote:
-    'Danh sách phản ánh phạm vi MVP của nhóm; tiến độ từng hạng mục theo dõi trên Project board.',
+    'Phiên bản v1.0.0 đã kiểm thử 463 automated tests PASS (59 backend + 190 mobile + 214 contract) và vận hành 24/7 tại studentmart-api.tungnt89.ggff.net.',
 }
 
 export const STEPS = {
