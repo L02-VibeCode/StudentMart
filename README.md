@@ -1,15 +1,54 @@
 # StudentMart
 
-## Production Deployment & Release (Assignment 3)
+## Phát hành & Triển khai Production (`v1.0.0` — Assignment 3)
 
-- **Live Backend API (24/7)**: `https://studentmart-api.tungnt89.ggff.net`
-  - Health check: `https://studentmart-api.tungnt89.ggff.net/health`
-  - Swagger API Docs: `https://studentmart-api.tungnt89.ggff.net/api/docs`
-  - Usage & Reliability Analytics Summary: `https://studentmart-api.tungnt89.ggff.net/api/v1/analytics/summary?days=7`
-- **Self-hosted Deployment Guide (Synology NAS + Docker + Cloudflare Tunnel)**: [infra/DEPLOY_NAS.md](infra/DEPLOY_NAS.md) & [infra/compose.nas.yml](infra/compose.nas.yml)
-- **Android APK Build (EAS Build)**: configured in [mobile/app.json](mobile/app.json) and [mobile/eas.json](mobile/eas.json) (`cd mobile && npx eas-cli build -p android --profile preview`)
-- **AI Assistance Disclosure**: [AI_ASSISTANCE.md](AI_ASSISTANCE.md)
-- **Manual Testing & QA Record**: [script-test.md](script-test.md)
+- **Trang giới thiệu sản phẩm (Landing Page)**: [https://studentmart.tungnt89.ggff.net](https://studentmart.tungnt89.ggff.net)
+- **Tải ứng dụng Android APK (`v1.0.0` — 69,06 MB, Android 13+)**:
+  - Trang phát hành (GitHub Releases): [https://github.com/L02-VibeCode/StudentMart/releases/tag/v1.0.0](https://github.com/L02-VibeCode/StudentMart/releases/tag/v1.0.0)
+  - Link tải trực tiếp: [StudentMart-v1.0.0.apk](https://github.com/L02-VibeCode/StudentMart/releases/download/v1.0.0/StudentMart-v1.0.0.apk)
+- **Backend API công khai (vận hành 24/7)**: `https://studentmart-api.tungnt89.ggff.net`
+  - Kiểm tra trạng thái máy chủ (Health check): `https://studentmart-api.tungnt89.ggff.net/health`
+  - Tài liệu Swagger API: `https://studentmart-api.tungnt89.ggff.net/docs`
+  - Thống kê giám sát & Analytics 7 ngày: `https://studentmart-api.tungnt89.ggff.net/api/v1/analytics/summary?days=7`
+- **Hướng dẫn tự triển khai Backend (Synology NAS + Docker + Cloudflare Tunnel)**: [infra/DEPLOY_NAS.md](infra/DEPLOY_NAS.md) & [infra/compose.nas.yml](infra/compose.nas.yml)
+- **Cấu hình build Android APK (EAS Build)**: [mobile/app.json](mobile/app.json) & [mobile/eas.json](mobile/eas.json) (`cd mobile && npx eas-cli build -p android --profile preview`)
+- **Công bố sử dụng AI (AI Assistance Disclosure)**: [AI_ASSISTANCE.md](AI_ASSISTANCE.md)
+
+---
+
+## Hướng dẫn tải và cài đặt file APK trên điện thoại Android
+
+Ứng dụng **StudentMart `v1.0.0`** hoạt động độc lập hoàn toàn với máy tính lập trình, kết nối trực tiếp tới máy chủ công khai qua HTTPS (chạy ổn định trên cả Wi-Fi và mạng di động 4G/5G).
+
+### Yêu cầu thiết bị
+- Điện thoại chạy **Android 13 (API Level 33)** trở lên.
+- Dung lượng bộ nhớ trống tối thiểu **150 MB** (tệp cài đặt `StudentMart-v1.0.0.apk` nặng **69,06 MB**).
+- Có kết nối Internet (Wi-Fi hoặc 4G/5G).
+
+### Các bước cài đặt nhanh
+
+1. **Bước 1 — Tải tệp APK về điện thoại:**
+   - Mở trình duyệt trên điện thoại Android (Chrome / Edge / Samsung Internet).
+   - Truy cập [Landing Page StudentMart](https://studentmart.tungnt89.ggff.net) và bấm nút **Tải APK v1.0.0**, hoặc tải trực tiếp tại [StudentMart-v1.0.0.apk](https://github.com/L02-VibeCode/StudentMart/releases/download/v1.0.0/StudentMart-v1.0.0.apk).
+   - Nếu trình duyệt hỏi xác nhận *"Tệp có thể gây hại"*, chọn **Vẫn tải xuống (Download anyway)**.
+
+2. **Bước 2 — Cấp quyền cài đặt ứng dụng từ nguồn ngoài (chỉ làm 1 lần):**
+   - Mở tệp `StudentMart-v1.0.0.apk` vừa tải trong thanh thông báo hoặc ứng dụng **Tệp của bạn (Files / My Files)**.
+   - Nếu Android yêu cầu quyền bảo mật, bấm **Cài đặt (Settings)** → bật công tắc **Cho phép từ nguồn này (Allow from this source)** cho trình duyệt / ứng dụng Quản lý tệp đang dùng → bấm quay lại.
+   - *(Thủ công trên Android 13+: vào **Cài đặt → Ứng dụng → Quyền truy cập đặc biệt → Cài đặt ứng dụng không xác định** và bật cho Chrome/Files).*
+
+3. **Bước 3 — Cài đặt và mở ứng dụng:**
+   - Bấm **Cài đặt (Install)** và chờ khoảng 10–15 giây.
+   - Nếu **Google Play Protect** hiện cảnh báo ứng dụng chưa phát hành trên CH Play, chọn **Xem thêm chi tiết (More details)** → **Vẫn cài đặt (Install anyway)**.
+   - Sau khi hoàn tất, bấm **Mở (Open)** để khởi chạy **StudentMart**.
+
+4. **Bước 4 — Trải nghiệm ứng dụng:**
+   - **Xem ngay không cần đăng nhập (Guest):** Lướt toàn bộ **503+ tin đăng có ảnh thật**, tìm kiếm, lọc theo loại tin (*Tin bán / Tìm mua / Trao đổi*), danh mục, khu vực Làng Đại học và khoảng giá.
+   - **Đăng ký & trải nghiệm đầy đủ tính năng:** Chọn **Cá nhân → Đăng ký**, nhập email thật để nhận **mã OTP 6 chữ số qua Gmail**. Nếu đăng ký bằng email sinh viên `.edu.vn` thuộc **27 trường đại học hỗ trợ**, tài khoản sẽ tự động được cấp huy hiệu **Đã xác thực email trường** ngay lập tức.
+
+### Lưu ý khi gặp sự cố cài đặt
+- **Lỗi "Ứng dụng chưa được cài đặt / Xung đột gói":** Nếu máy đã từng cài bản APK thử nghiệm cũ hơn trước đó, hãy gỡ bản cũ rồi cài lại `StudentMart-v1.0.0.apk`.
+- **Kiểm tra kết nối máy chủ:** Mở `https://studentmart-api.tungnt89.ggff.net/health` trên trình duyệt điện thoại — nếu hiển thị `{"status":"ok"}` nghĩa là máy chủ đang hoạt động bình thường.
 
 ## Local development
 
