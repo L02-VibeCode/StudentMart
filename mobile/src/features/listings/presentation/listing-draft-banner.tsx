@@ -15,26 +15,32 @@ export function ListingDraftBanner({
     void binding.open();
   }, [binding]);
 
-  if (!state.message && !["pending", "error", "saved"].includes(state.status)) {
+  if (!state.message && !["pending", "error", "saved", "saving"].includes(state.status)) {
     return null;
   }
 
-  if (state.status === "saved") {
+  if (state.status === "saved" || state.status === "saving") {
+    const isSaving = state.status === "saving";
     return (
       <View style={styles.savedRow}>
-        <Text accessibilityLiveRegion="polite" style={styles.savedText}>
-          {state.message || "Đã tự lưu bản nháp trên thiết bị"}
+        <Text
+          numberOfLines={1}
+          accessibilityLiveRegion="polite"
+          style={styles.savedText}
+        >
+          {isSaving ? "Đang tự lưu bản nháp..." : state.message || "Đã tự lưu bản nháp trên thiết bị"}
         </Text>
         {binding.canDiscard() && (
           <Pressable
             accessibilityRole="button"
+            disabled={isSaving}
             onPress={() => {
               void binding.discard().then(() => {
                 if (binding.getSnapshot().status === "ready") onDiscard?.();
               });
             }}
           >
-            <Text style={styles.discardLink}>Xóa nháp</Text>
+            <Text style={[styles.discardLink, isSaving && { opacity: 0.45 }]}>Xóa nháp</Text>
           </Pressable>
         )}
       </View>

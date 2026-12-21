@@ -17,16 +17,25 @@ import { HomeIcon } from "./home-icon";
 import type { ListingActionsModel } from "../business/listing-edit-model";
 import { listingStatus, type ListingAction } from "../business/listing-manage";
 
-function formatListingPrice(l: NonNullable<ReturnType<ListingActionsModel["getSnapshot"]>["listing"]>) {
+function formatListingPrice(
+  l: NonNullable<ReturnType<ListingActionsModel["getSnapshot"]>["listing"]>,
+) {
   if (l.type === "SELL") {
-    return l.price !== undefined ? `${l.price.toLocaleString("vi-VN")}đ` : "Chưa có giá";
+    return l.price !== undefined ? `${l.price.toLocaleString("vi-VN")} vnđ` : "Chưa có giá";
   }
   if (l.type === "BUY") {
     return l.budget !== undefined && l.budget !== null
-      ? `Ngân sách ≤ ${l.budget.toLocaleString("vi-VN")}đ`
-      : "Tìm mua · Chưa nêu ngân sách";
+      ? `Ngân sách ≤ ${l.budget.toLocaleString("vi-VN")} vnđ`
+      : "Tìm mua · Thỏa thuận ngân sách";
   }
   return l.exchangeWanted ? `Trao đổi: ${l.exchangeWanted}` : "Trao đổi";
+}
+
+function statusTheme(status: string) {
+  if (status === "OPEN") return { bg: colors.successBg, fg: colors.success, dot: colors.success };
+  if (status === "COMPLETED") return { bg: "#EFF6FF", fg: "#1D4ED8", dot: "#2563EB" };
+  if (status === "REMOVED") return { bg: colors.dangerBg, fg: colors.danger, dot: colors.danger };
+  return { bg: colors.surfaceMuted, fg: colors.textSecondary, dot: colors.textMuted };
 }
 
 export function ManageListingScreen({
@@ -41,9 +50,11 @@ export function ManageListingScreen({
   onBack(): void;
 }) {
   const s = useSyncExternalStore(model.subscribe, model.getSnapshot);
+
   useEffect(() => {
     void model.load(id);
   }, [id, model]);
+
   const l = s.listing;
 
   function action(a: ListingAction) {
@@ -56,15 +67,15 @@ export function ManageListingScreen({
             ? "Đánh dấu đã tìm được"
             : "Đánh dấu đã trao đổi"
         : a === "CLOSE"
-          ? "Đóng tin"
-          : "Xóa / Gỡ tin";
+          ? "Tạm đóng tin"
+          : "Xóa tin đăng";
     Alert.alert(
       `${label}?`,
       a === "COMPLETE"
         ? "Tin đăng sẽ chuyển sang trạng thái Đã hoàn tất."
         : a === "CLOSE"
-          ? "Tin đăng sẽ tạm ẩn khỏi danh sách hiển thị."
-          : "Tin đăng sẽ bị gỡ khỏi danh sách công khai.",
+          ? "Tin đăng sẽ tạm ẩn khỏi danh sách hiển thị công khai."
+          : "Tin đăng sẽ bị gỡ khỏi danh sách công khai và không thể mở lại.",
       [
         { text: "Hủy", style: "cancel" },
         {
@@ -86,6 +97,8 @@ export function ManageListingScreen({
         : "Đã trao đổi"
     : "Hoàn tất";
 
+  const theme = l ? statusTheme(l.lifecycle.status) : null;
+
   return (
     <SafeAreaView style={styles.safe} edges={["top", "left", "right", "bottom"]}>
       <View style={styles.header}>
@@ -100,7 +113,7 @@ export function ManageListingScreen({
           <Text style={styles.backArrow}>←</Text>
         </Pressable>
         <Text accessibilityRole="header" style={styles.headerTitle}>
-          Quản lý tin đăng
+          Chi tiết quản lý tin
         </Text>
         <Pressable
           accessibilityRole="button"
@@ -144,32 +157,35 @@ export function ManageListingScreen({
           </View>
         )}
 
-        {l && (
+        {l && theme && (
           <>
             <View style={styles.card}>
-              {l.images[0] ? (
-                <Image
-                  source={{ uri: l.images[0].url }}
-                  accessibilityLabel="Ảnh tin đăng"
-                  style={styles.heroImage}
-                />
-              ) : (
-                <View style={styles.heroPlaceholder}>
-                  <HomeIcon name="list" color={colors.textMuted} size={28} />
-                  <Text style={styles.muted}>Chưa có ảnh đính kèm</Text>
-                </View>
-              )}
+              <View style={styles.heroWrap}>
+                {l.images[0] ? (
+                  <Image
+                    source={{ uri: l.images[0].url }}
+                    accessibilityLabel="Ảnh tin đăng"
+                    style={styles.heroImage}
+                  />
+                ) : (
+                  <View style={styles.heroPlaceholder}>
+                    <HomeIcon name="list" color={colors.textMuted} size={28} />
+                    <Text style={styles.muted}>Chưa có ảnh đính kèm</Text>
+                  </View>
+                )}
+                {l.images.length > 1 ? (
+                  <View style={styles.galleryPill}>
+                    <Text style={styles.galleryPillText}>{l.images.length} ảnh</Text>
+                  </View>
+                ) : null}
+              </View>
 
               <View style={styles.cardBody}>
                 <View style={styles.statusRow}>
-                  <View style={[styles.badge, l.lifecycle.status === "OPEN" && styles.badgeOpen]}>
-                    <Text
-                      style={[
-                        styles.badgeText,
-                        l.lifecycle.status === "OPEN" && styles.badgeTextOpen,
-                      ]}
-                    >
-                      {l.lifecycle.status === "OPEN" ? "• Đang hiển thị" : listingStatus(l)}
+                  <View style={[styles.badge, { backgroundColor: theme.bg }]}>
+                    <View style={[styles.badgeDot, { backgroundColor: theme.dot }]} />
+                    <Text style={[styles.badgeText, { color: theme.fg }]}>
+                      {l.lifecycle.status === "OPEN" ? "Đang hiển thị" : listingStatus(l)}
                     </Text>
                   </View>
                   <Text style={styles.typeTag}>
@@ -195,13 +211,13 @@ export function ManageListingScreen({
 
                 <View style={styles.divider} />
 
-                <Text style={styles.descLabel}>Mô tả</Text>
+                <Text style={styles.descLabel}>Mô tả sản phẩm</Text>
                 <Text style={styles.body}>{l.description}</Text>
               </View>
             </View>
 
             <View style={styles.actionCard}>
-              <Text style={styles.actionCardTitle}>Thao tác tin đăng</Text>
+              <Text style={styles.actionCardTitle}>Cập nhật trạng thái</Text>
 
               {s.uncertain ? (
                 <AuthButton
@@ -214,46 +230,38 @@ export function ManageListingScreen({
               ) : (
                 <>
                   {l.lifecycle.status === "OPEN" && (
-                    <>
-                      <AuthButton
-                        label="Chỉnh sửa tin đăng"
+                    <View style={styles.quickRow}>
+                      <Pressable
+                        accessibilityRole="button"
                         disabled={s.busy}
-                        onPress={() => onEdit(l.id)}
-                      />
+                        onPress={() => action("COMPLETE")}
+                        style={({ pressed }) => [
+                          styles.quickBtn,
+                          styles.completeBtn,
+                          s.busy && styles.disabled,
+                          pressed && styles.pressed,
+                        ]}
+                      >
+                        <Text style={styles.completeBtnText}>✓ {completeLabel}</Text>
+                      </Pressable>
 
-                      <View style={styles.quickRow}>
-                        <Pressable
-                          accessibilityRole="button"
-                          disabled={s.busy}
-                          onPress={() => action("COMPLETE")}
-                          style={({ pressed }) => [
-                            styles.quickBtn,
-                            styles.completeBtn,
-                            s.busy && styles.disabled,
-                            pressed && styles.pressed,
-                          ]}
-                        >
-                          <Text style={styles.completeBtnText}>✓ {completeLabel}</Text>
-                        </Pressable>
-
-                        <Pressable
-                          accessibilityRole="button"
-                          disabled={s.busy}
-                          onPress={() => action("CLOSE")}
-                          style={({ pressed }) => [
-                            styles.quickBtn,
-                            styles.closeBtn,
-                            s.busy && styles.disabled,
-                            pressed && styles.pressed,
-                          ]}
-                        >
-                          <Text style={styles.closeBtnText}>Đóng tin</Text>
-                        </Pressable>
-                      </View>
-                    </>
+                      <Pressable
+                        accessibilityRole="button"
+                        disabled={s.busy}
+                        onPress={() => action("CLOSE")}
+                        style={({ pressed }) => [
+                          styles.quickBtn,
+                          styles.closeBtn,
+                          s.busy && styles.disabled,
+                          pressed && styles.pressed,
+                        ]}
+                      >
+                        <Text style={styles.closeBtnText}>Tạm đóng tin</Text>
+                      </Pressable>
+                    </View>
                   )}
 
-                  {l.lifecycle.status !== "REMOVED" && (
+                  {l.lifecycle.status !== "REMOVED" ? (
                     <Pressable
                       accessibilityRole="button"
                       disabled={s.busy}
@@ -266,6 +274,10 @@ export function ManageListingScreen({
                     >
                       <Text style={styles.removeBtnText}>Xóa / Gỡ tin đăng</Text>
                     </Pressable>
+                  ) : (
+                    <Text style={styles.muted}>
+                      Tin đăng này đã bị gỡ khỏi danh sách công khai.
+                    </Text>
                   )}
                 </>
               )}
@@ -273,6 +285,16 @@ export function ManageListingScreen({
           </>
         )}
       </ScrollView>
+
+      {l && l.lifecycle.status === "OPEN" && !s.uncertain ? (
+        <View style={styles.stickyFooter}>
+          <AuthButton
+            label="Chỉnh sửa tin đăng"
+            disabled={s.busy}
+            onPress={() => onEdit(l.id)}
+          />
+        </View>
+      ) : null}
     </SafeAreaView>
   );
 }
@@ -293,28 +315,31 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 19,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
     alignItems: "center",
     justifyContent: "center",
   },
-  backArrow: { fontSize: 22, color: colors.textPrimary, fontWeight: "600" },
-  refreshGlyph: { fontSize: 20, color: colors.textSecondary, fontWeight: "600" },
-  headerTitle: { flex: 1, fontSize: 18, fontWeight: "700", color: colors.textPrimary },
-  pressed: { opacity: 0.76 },
+  backArrow: { fontSize: 20, color: colors.textPrimary, fontWeight: "600" },
+  refreshGlyph: { fontSize: 19, color: colors.textSecondary, fontWeight: "600" },
+  headerTitle: { flex: 1, fontSize: 17.5, fontWeight: "700", color: colors.textPrimary },
+  pressed: { opacity: 0.78 },
   disabled: { opacity: 0.5 },
   content: {
-    padding: 16,
+    padding: 14,
     gap: 14,
     width: "100%",
     maxWidth: 640,
     alignSelf: "center",
-    paddingBottom: 32,
+    paddingBottom: 28,
   },
   loadingPanel: {
     backgroundColor: colors.surface,
-    borderRadius: radius.lg,
+    borderRadius: radius.xl,
     borderWidth: 1,
     borderColor: colors.border,
-    padding: 24,
+    padding: 26,
     alignItems: "center",
     gap: 10,
   },
@@ -334,7 +359,8 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     overflow: "hidden",
   },
-  heroImage: { width: "100%", height: 210, backgroundColor: "#EFEFEF" },
+  heroWrap: { position: "relative" },
+  heroImage: { width: "100%", height: 210, backgroundColor: colors.surfaceMuted },
   heroPlaceholder: {
     width: "100%",
     height: 120,
@@ -343,6 +369,16 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 6,
   },
+  galleryPill: {
+    position: "absolute",
+    bottom: 10,
+    right: 10,
+    backgroundColor: "rgba(0,0,0,0.65)",
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: radius.pill,
+  },
+  galleryPillText: { color: "#FFFFFF", fontSize: 11.5, fontWeight: "700" },
   cardBody: { padding: 16, gap: 10 },
   statusRow: {
     flexDirection: "row",
@@ -351,14 +387,15 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   badge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: radius.pill,
-    backgroundColor: colors.surfaceMuted,
   },
-  badgeOpen: { backgroundColor: colors.successBg },
-  badgeText: { fontSize: 12, fontWeight: "600", color: colors.textSecondary },
-  badgeTextOpen: { color: colors.success },
+  badgeDot: { width: 7, height: 7, borderRadius: 3.5 },
+  badgeText: { fontSize: 12, fontWeight: "700" },
   typeTag: {
     fontSize: 12,
     fontWeight: "600",
@@ -385,7 +422,7 @@ const styles = StyleSheet.create({
   },
   metaPillText: { fontSize: 12, color: colors.textSecondary, fontWeight: "500" },
   divider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.divider, marginVertical: 2 },
-  descLabel: { fontSize: 13, fontWeight: "700", color: colors.textPrimary },
+  descLabel: { fontSize: 13.5, fontWeight: "700", color: colors.textPrimary },
   body: { fontSize: 14, lineHeight: 21, color: "#3A3A3A" },
   muted: { fontSize: 13.5, color: colors.textSecondary },
   actionCard: {
@@ -400,14 +437,11 @@ const styles = StyleSheet.create({
   quickRow: {
     flexDirection: "row",
     gap: 10,
-    width: "100%",
-    maxWidth: 320,
-    alignSelf: "center",
   },
   quickBtn: {
     flex: 1,
     minHeight: 44,
-    borderRadius: 12,
+    borderRadius: radius.md,
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 10,
@@ -425,17 +459,20 @@ const styles = StyleSheet.create({
   },
   closeBtnText: { color: colors.textPrimary, fontSize: 13.5, fontWeight: "600" },
   removeBtn: {
-    minHeight: 44,
-    width: "100%",
-    maxWidth: 320,
-    alignSelf: "center",
-    borderRadius: 12,
+    minHeight: 42,
+    borderRadius: radius.md,
     backgroundColor: colors.dangerBg,
     borderWidth: 1,
     borderColor: colors.dangerBorder,
     alignItems: "center",
     justifyContent: "center",
-    marginTop: 2,
   },
-  removeBtnText: { color: colors.danger, fontSize: 14, fontWeight: "700" },
+  removeBtnText: { color: colors.danger, fontSize: 13.5, fontWeight: "700" },
+  stickyFooter: {
+    backgroundColor: colors.surface,
+    borderTopWidth: 1,
+    borderTopColor: colors.divider,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
 });

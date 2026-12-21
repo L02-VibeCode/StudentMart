@@ -21,6 +21,14 @@ import type { ListingMediaModel } from "../business/listing-media-model";
 import { ListingMediaPicker } from "./listing-media-picker";
 import { CatalogSelector } from "./catalog-selector";
 
+function formatVndPreview(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!/^\d+$/.test(trimmed)) return null;
+  const normalized = trimmed.replace(/^0+(?=\d)/, "");
+  const formatted = normalized.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  return `${formatted} vnđ`;
+}
+
 function Choices({
   items,
   value,
@@ -132,7 +140,7 @@ export function ListingComposeScreen({
     <SafeAreaView style={styles.safe} edges={["top", "left", "right", "bottom"]}>
       <KeyboardAvoidingView
         style={styles.flex}
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
         <View style={styles.header}>
           <Pressable
@@ -152,7 +160,7 @@ export function ListingComposeScreen({
         <ScrollView
           contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled"
-          automaticallyAdjustKeyboardInsets
+          automaticallyAdjustKeyboardInsets={Platform.OS === "ios"}
         >
           <ListingDraftBanner
             binding={draftBinding}
@@ -222,21 +230,26 @@ export function ListingComposeScreen({
           />
 
           {d.type !== "EXCHANGE" && (
-            <AuthField
-              label={d.type === "SELL" ? "Giá bán" : "Ngân sách (không bắt buộc)"}
-              value={d.amount}
-              error={fieldError("amount")}
-              helper={
-                d.type === "BUY"
-                  ? "Để trống nếu chưa có ngân sách, hoặc nhập số nguyên VND"
-                  : "Số nguyên VND từ 0 đến 1.000.000.000"
-              }
-              keyboardType="number-pad"
-              editable={!locked}
-              onChangeText={value => model.set("amount", value)}
-              onBlur={() => touch("amount")}
-              placeholder={d.type === "BUY" ? "Để trống nếu chưa có ngân sách" : "Nhập giá bán"}
-            />
+            <View style={styles.amountGroup}>
+              <AuthField
+                label={d.type === "SELL" ? "Giá bán" : "Ngân sách (không bắt buộc)"}
+                value={d.amount}
+                error={fieldError("amount")}
+                helper={
+                  d.type === "BUY"
+                    ? "Để trống nếu chưa có ngân sách, hoặc nhập số nguyên VND"
+                    : "Số nguyên VND từ 0 đến 1.000.000.000"
+                }
+                keyboardType="number-pad"
+                editable={!locked}
+                onChangeText={value => model.set("amount", value)}
+                onBlur={() => touch("amount")}
+                placeholder={d.type === "BUY" ? "Để trống nếu chưa có ngân sách" : "Nhập giá bán"}
+              />
+              {formatVndPreview(d.amount) ? (
+                <Text style={styles.pricePreview}>{formatVndPreview(d.amount)}</Text>
+              ) : null}
+            </View>
           )}
 
           <AuthField
@@ -419,6 +432,13 @@ const styles = StyleSheet.create({
   selectedText: { color: colors.primaryText, fontWeight: "700" },
   error: { color: colors.danger, fontSize: 13, lineHeight: 19 },
   helper: { color: colors.textMuted, fontSize: 12.5, lineHeight: 18 },
+  amountGroup: { gap: 4 },
+  pricePreview: {
+    color: colors.success,
+    fontSize: 13.5,
+    fontWeight: "700",
+    paddingLeft: 2,
+  },
   hint: { color: colors.textSecondary, fontSize: 12.5, lineHeight: 19 },
   footer: {
     backgroundColor: colors.surface,
