@@ -83,6 +83,9 @@ const accountResources = createAccountLogoutResources();
 const auth = createAuthCoordinator(createAuthApi(API_URL), credentialStore, Date.now, accountResources);
 const passwordApi = createPasswordApi(API_URL, auth);
 const notificationsRepository = createNotificationsRepository(API_URL, auth);
+const loadNotificationPreferences = () => notificationsRepository.getPreferences!();
+const saveNotificationPreferences = (patch: Partial<{ messages: boolean; listings: boolean; account: boolean }>) =>
+  notificationsRepository.updatePreferences!(patch);
 const notificationModels = new Map<string, ReturnType<typeof createNotificationsModel>>();
 function notificationsFor(accountId: string, epoch: number) {
   const key = `${accountId}:${epoch}`;
@@ -415,8 +418,8 @@ export default function App() {
   } else if (overlay?.name === "notification-settings") {
     screen = (
       <NotificationSettingsScreen
-        loadPreferences={() => notificationsRepository.getPreferences!()}
-        savePreferences={patch => notificationsRepository.updatePreferences!(patch)}
+        loadPreferences={loadNotificationPreferences}
+        savePreferences={saveNotificationPreferences}
         onBack={() => setOverlay(null)}
         onHome={goHome}
         onCategories={goCategories}

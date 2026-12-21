@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { colors, radius } from "../../../shared/presentation/theme/design-tokens";
@@ -56,18 +56,21 @@ export function NotificationSettingsScreen({
   const [savingKey, setSavingKey] = useState<keyof NotificationPreferences | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const loadRef = useRef(loadPreferences);
+  loadRef.current = loadPreferences;
+
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const next = await loadPreferences();
+      const next = await loadRef.current();
       setPrefs(next);
     } catch (err) {
       setError(err instanceof AuthError ? err.message : "Chưa tải được cài đặt thông báo.");
     } finally {
       setLoading(false);
     }
-  }, [loadPreferences]);
+  }, []);
 
   useEffect(() => {
     void load();
