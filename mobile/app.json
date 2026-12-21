@@ -2,9 +2,16 @@
   "expo": {
     "name": "StudentMart",
     "slug": "studentmart",
-    "version": "0.1.0",
+    "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
+    "android": {
+      "package": "com.studentmart.app",
+      "versionCode": 1
+    },
+    "ios": {
+      "bundleIdentifier": "com.studentmart.app"
+    },
     "plugins": [
       "expo-status-bar",
       "expo-secure-store",
@@ -16,6 +23,12 @@
           "microphonePermission": false
         }
       ]
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "8800efe2-2028-4919-abf6-e1cfd0146b89"
+      }
+    },
+    "owner": "tungbinhdinh89"
   }
 }
