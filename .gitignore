@@ -6,6 +6,8 @@ coverage/
 .env.*
 !.env.example
 env-varibale.md
+tung-task.md
+assigment3-plan.md
 *.tsbuildinfo
 *.log
 .DS_Store
@@ -13,6 +15,7 @@ mobile/android/
 mobile/ios/
 
 /doc
+/docs
 /report
 /stephen-skills/
 /StudentMart.wiki/
@@ -22,3 +25,9 @@ mobile/ios/
 /.vscode
 /.agents/
 /.github/
+/AGENTS.md
+/assignment3.md
+/tut.md
+/progress.md
+/script-test.md
+studentmart-db.sql
